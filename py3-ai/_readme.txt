@@ -7,7 +7,8 @@ source venv/bin/activate
 venv\Scripts\activate
 
 # 3. 安装依赖--在虚拟环境的安装，不会破坏系统python环境
-pip install numpy pandas torch jupyter
+#pip install numpy pandas torch jupyter 
+# 可选。 直接按 5来安装即可
 
 # 4. 导出依赖列表
 pip freeze > requirements.txt

@@ -1,0 +1,16 @@
+{
+  "name": "ts-js",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "tsx mimo.test.ts",
+    "test:stream": "tsx mimo.test.stream.ts"
+  },
+  "dependencies": {
+    "openai": "^4.0.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.0.0",
+    "@types/node": "^20.0.0"
+  }
+}
