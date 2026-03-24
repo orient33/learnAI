@@ -30,13 +30,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
-fun ChatScreen(vm: ChatViewModel = viewModel()) {
+fun ChatScreen(vm: ChatViewModel = viewModel(), modifier: Modifier = Modifier) {
     val messages by vm.messages.collectAsState()
     val isStreaming by vm.isStreaming.collectAsState()
 
     var input by remember { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = modifier) {
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
