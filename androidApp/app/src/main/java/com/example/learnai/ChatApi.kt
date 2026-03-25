@@ -13,9 +13,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class ChatApi(
-    private val baseUrl: String,
-) {
+class ChatApi {
     private val buffer = Buffer()
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -25,6 +23,7 @@ class ChatApi(
         .build()
 
     suspend fun streamV3(
+        baseUrl: String,
         messages: List<ChatMessage>,
         onChunk: (String) -> Unit,
         isCancelled: () -> Boolean,

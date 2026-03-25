@@ -27,10 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 
 @Composable
-fun ChatScreen(vm: ChatViewModel = viewModel(), modifier: Modifier = Modifier) {
+fun ChatScreen(
+    vm: ChatViewModel,
+    modifier: Modifier = Modifier,
+) {
     val messages by vm.messages.collectAsState()
     val isStreaming by vm.isStreaming.collectAsState()
 

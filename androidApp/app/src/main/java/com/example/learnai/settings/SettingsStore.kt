@@ -1,0 +1,45 @@
+package com.example.learnai.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+object SettingsKeys {
+    val host = stringPreferencesKey("host")
+    val port = intPreferencesKey("port")
+}
+
+data class AppSettings(
+    val host: String,
+    val port: Int,
+) {
+    val baseUrl: String get() = "http://${host.trim()}:${port}"
+}
+
+class SettingsStore(private val context: Context) {
+    suspend fun current(): AppSettings {
+        return settingsFlow.first()
+    }
+
+    val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+        val host = prefs[SettingsKeys.host] ?: "127.0.0.1"
+        val port = prefs[SettingsKeys.port] ?: 8000
+        AppSettings(host = host, port = port)
+    }
+
+    suspend fun setHostPort(host: String, port: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[SettingsKeys.host] = host
+            prefs[SettingsKeys.port] = port
+        }
+    }
+}

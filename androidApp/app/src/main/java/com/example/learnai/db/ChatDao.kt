@@ -11,8 +11,23 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertConversation(conversation: ConversationEntity): Long
 
-    @Query("SELECT * FROM conversations ORDER BY id DESC LIMIT 1")
+    @Query("SELECT * FROM conversations ORDER BY updatedAtMs DESC, id DESC LIMIT 1")
     suspend fun getLatestConversation(): ConversationEntity?
+
+    @Query("SELECT * FROM conversations ORDER BY updatedAtMs DESC, id DESC")
+    fun observeConversations(): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM conversations WHERE id = :conversationId")
+    suspend fun getConversation(conversationId: Long): ConversationEntity?
+
+    @Query("UPDATE conversations SET title = :title, updatedAtMs = :updatedAtMs WHERE id = :conversationId")
+    suspend fun renameConversation(conversationId: Long, title: String, updatedAtMs: Long)
+
+    @Query("UPDATE conversations SET updatedAtMs = :updatedAtMs WHERE id = :conversationId")
+    suspend fun touchConversation(conversationId: Long, updatedAtMs: Long)
+
+    @Query("DELETE FROM conversations WHERE id = :conversationId")
+    suspend fun deleteConversation(conversationId: Long)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertMessage(message: MessageEntity): Long

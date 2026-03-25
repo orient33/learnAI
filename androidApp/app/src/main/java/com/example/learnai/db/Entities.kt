@@ -12,6 +12,8 @@ data class ConversationEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
     val createdAtMs: Long,
+    val updatedAtMs: Long,
+    val title: String? = null,
 )
 
 @Entity(
