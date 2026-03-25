@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import com.example.learnai.ui.MarkdownText
+import com.example.learnai.ui.SourcesList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -121,11 +122,15 @@ private fun MessageBubble(msg: ChatMessage) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
-        MarkdownText(
-            markdown = msg.content,
+        Column(
             modifier = Modifier
                 .background(bg, RoundedCornerShape(12.dp))
                 .padding(10.dp),
-        )
+        ) {
+            MarkdownText(
+                markdown = msg.content,
+            )
+            SourcesList(sources = msg.sources)
+        }
     }
 }

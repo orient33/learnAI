@@ -1,0 +1,103 @@
+# 学习过程
+# 0  阶段0 基础与工具链
+py3-ai 相当于0的环境+API调用验证+流式
+使用python + openSDK 直接调用对应LLM的api。
+配置好 baseUrl， apiKey, 了解相关参数
+
+temperature 越大越随机， 一般 1， 取值 [0-2]
+top_p 采样xxx的， 越大越多样性。
+
+## 阶段一 LLM-chat 与流式输出
+1 py3-ai/server 即 最小Chat代理 FastAPI
+详细见 @py3-ai/server/README.md
+ 先实现 最小chat代理，用 FastAPI, 
+    新建py3-ai/server
+    POST /chat 非流式
+    环境变量中读取key  url, 
+    超时2分钟，最大token 2048
+
+2 andoridApp 移动端聊天UI+流式渲染
+ androidApp/中
+ 目前只用了 流式 api
+ 添加了网络错误提示，markdown显示，最大token限制等
+
+## 阶段二：RAG（最小可跑通） 了。
+  在动手前需要你确认 3 个点（避免我猜错导致返工）：
+  1) 向量库选哪个：Chroma 还是 FAISS？
+  2) 先支持哪些文档：Markdown/TXT（按 todo 建议）是否 OK？需要 PDF 先不做？
+  3) RAG 放在现有 py3-ai/server 里实现（新增 /ingest + /query），还是单独一个服务？
+  你确认后我就按“端到端最小闭环”做：
+  /ingest 入库 -> /query 返回 answer + sources -> AndroidApp 展示引用。
+
+> 1 Chroma,  2 支持Markdown,txt即可 3 放在 py3-ai/server/ 即可
+..........一顿输出......
+ RAG（Chroma + 本地 embedding）已接上，端到端最小闭环具备了：
+  后端（py3-ai/server）
+   - 新增接口：
+     - POST /ingest：写入 Chroma（持久化目录默认 py3-ai/server/.chroma）
+     - POST /query：向量检索 topK + 组装 sources 上下文 + 调用现有 chat 生成 answer，并返回 sources
+   - 新增文件：
+     - server/rag_store.py（分块/向量化/Chroma 存取）
+     - server/rag_types.py（Pydantic 请求/响应结构）
+     - server/__init__.py
+   - 依赖已加入 py3-ai/requirements.txt：chromadb, sentence-transformers, pytest
+  你现在可以这样跑：
+  1) 安装依赖（已做过可跳过）
+    cd py3-ai && . venv/bin/activate && pip install -r requirements.txt
+  2) 启动服务
+    cd py3-ai && . venv/bin/activate && uvicorn server.main:app --reload
+  示例调用：
+   1 curl -s http://127.0.0.1:8000/ingest \
+   2   -H 'Content-Type: application/json' \
+   3   -d '{"collection":"default","items":[{"source_id":"demo.md","content_type":"text/markdown","content":"# Title\n\nHello RAG.\n\nThis project uses Chroma."}]}'
+    
+    curl -s http://127.0.0.1:8000/query \
+      -H 'Content-Type: application/json' \
+      -d '{"collection":"default","query":"What vector store does this project use?","top_k":3}'
+  AndroidApp
+   - 先把 sources 的 UI 组件做了（消息气泡底部显示 Sources 列表）；目前还没把 /query 接入到 app 的发送链路（因为现有是 /chat/stream/v3 流式文本，/query 是 JSON）。
+     - 新增：ui/Sources.kt
+     - ChatModels.kt 加了 ChatSource 和 ChatMessage.sources
+  下一步你选一个方向我继续做：
+  1) App 走 RAG：把发送从 /chat/stream/v3 切到 /query（非流式），并把返回的 sources 填到 assistant 消息里。
+  2) 保留流式体验：后端新增 POST /chat/stream/v3_rag（流式输出 + 在末尾追加一个 JSON sources 段/或自定义分隔协议），App 侧解析并展示 sources。
+
+走2 
+ ◐  设计流式协议：在 v3 纯文本流末尾追加可解析的 sources 段（分隔符 + JSON），并在 README 写明格式       │
+ ○  后端实现 /chat/stream/v3_rag：检索 sources -> system 注入 -> 流式输出 answer -> 末尾输出 sources 段  │
+ ○  AndroidApp：解析流末尾 sources 段，绑定到 assistant 消息 sources 并更新 UI                           │
+ ○  添加后端/前端最小测试覆盖（协议解析、sources JSON）                                                  │
+ ○  运行构建/测试，修复失败项  
+..........................................AI...................
+  已按“保留流式体验”接通 RAG：
+  后端
+   - 新增接口：POST /chat/stream/v3_rag
+   - 行为：先检索 sources（Chroma），把 sources 注入 system prompt，然后 按 v3 纯文本流式输出；结束后追加 trailer：
+   1   \n\n[[SOURCES_JSON]]\n
+   2   {...json...}
+   3   \n[[/SOURCES_JSON]]\n
+   - 文档：py3-ai/server/README.md 已补充格式说明
+  AndroidApp
+   - 流式请求改为走 /chat/stream/v3_rag
+   - 增加 trailer 解析：RagTrailerParser 会从最终累计文本里拆出 answerText + sources
+   - UI：assistant 气泡底部显示 Sources 列表（SourcesList）
+  你怎么验证
+  1) 先 POST /ingest 灌一份 md/txt
+  2) App 发问，应该仍然边打字边出答案；结束后 Sources 出现在消息底部
+  剩余：我还没给 trailer parser 补单测（如果你要我补，我继续做）。
+--------------------验证ok--- 忽略测试用例。 ----------------
+  下一步建议按“阶段2主线”推进这 3 件里选 1 个（我按收益/工作量排序）：
+  1) 把 Ingest 做成可用的入口（最关键）
+     - AndroidApp 里加一个“导入文档/粘贴文本/选择文件(先 txt/md)”的页面或入口
+     - 调 /ingest，显示进度与结果（chunks_added、失败原因）
+    这样 RAG 才不是只能靠 curl 手动喂。
+  2) Sources 体验升级（低成本高收益）
+     - Sources 默认折叠、可展开
+     - 点击 source 显示全文片段、支持复制/分享
+     - 可跳转到 source_id（如果你后面有文件管理）
+  3) 后端稳健性（为阶段2铺路）
+     - /ingest 支持去重（同 source_id 覆盖/删除旧 chunks）
+     - collection 管理（列出/清空）
+     - 返回更明确错误码（embedding 下载失败/Chroma 写入失败）
+  你想先做哪一个：(1) App 端 Ingest 入口 / (2) Sources 交互 / (3) 后端增强
+  

@@ -8,6 +8,9 @@ from openai import OpenAI
 from pydantic import BaseModel, Field
 from starlette.responses import StreamingResponse
 
+from .rag_store import RagStore
+from .rag_types import IngestRequest, IngestResponse, QueryRequest, QueryResponse, SourceChunk
+
 APP_TITLE = "py3-ai chat server"
 
 DEFAULT_MODEL = "xiaomi/mimo-v2-flash"
@@ -17,7 +20,12 @@ REQUEST_TIMEOUT_SECONDS = 120.0
 ENV_API_KEY = "MIFY1"
 ENV_BASE_URL = "MIFY_URL"
 
+RAG_PERSIST_DIR = os.environ.get("RAG_PERSIST_DIR", os.path.join(os.path.dirname(__file__), ".chroma"))
+RAG_EMBED_MODEL = os.environ.get("RAG_EMBED_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+
 app = FastAPI(title=APP_TITLE)
+
+rag_store = RagStore(persist_dir=RAG_PERSIST_DIR, embed_model_name=RAG_EMBED_MODEL)
 
 
 class ChatMessage(BaseModel):
@@ -30,6 +38,11 @@ class ChatRequest(BaseModel):
     model: str | None = Field(default=None, description="Override model name")
     temperature: float | None = Field(default=None)
     top_p: float | None = Field(default=None)
+
+
+class ChatRagRequest(ChatRequest):
+    collection: str = Field(default="default")
+    top_k: int = Field(default=5, ge=1, le=20)
 
 
 class ChatResponse(BaseModel):
@@ -205,6 +218,135 @@ def chat_stream_v3(req: ChatRequest) -> StreamingResponse:
             content = delta.content if delta else None
             if content:
                 yield content
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@app.post("/ingest", response_model=IngestResponse)
+def ingest(req: IngestRequest) -> IngestResponse:
+    chunks_added = 0
+    for item in req.items:
+        chunks_added += rag_store.ingest(
+            collection=req.collection,
+            source_id=item.source_id,
+            content=item.content,
+            chunk_size=req.chunk_size,
+            chunk_overlap=req.chunk_overlap,
+        )
+
+    return IngestResponse(collection=req.collection, chunks_added=chunks_added)
+
+
+@app.post("/query", response_model=QueryResponse)
+def query(req: QueryRequest) -> QueryResponse:
+    try:
+        client = _get_client()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    model = req.model or DEFAULT_MODEL
+
+    sources_raw = rag_store.query(collection=req.collection, query=req.query, top_k=req.top_k)
+    sources = [SourceChunk(**s) for s in sources_raw]
+
+    context = "\n\n".join(
+        [
+            f"[source {i + 1}] ({s.source_id}#{s.chunk_id})\n{s.content}"
+            for i, s in enumerate(sources)
+        ]
+    )
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a helpful assistant. Answer using ONLY the provided sources when possible. "
+                "If the sources are insufficient, say you don't know.\n\n"
+                "SOURCES:\n" + context
+            ),
+        },
+        {"role": "user", "content": req.query},
+    ]
+
+    try:
+        completion = client.chat.completions.create(
+            model=model,
+            messages=messages,
+            max_completion_tokens=MAX_COMPLETION_TOKENS,
+            temperature=req.temperature,
+            top_p=req.top_p,
+        )
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Upstream error: {e}")
+
+    answer = ""
+    if completion.choices and completion.choices[0].message:
+        answer = completion.choices[0].message.content or ""
+
+    return QueryResponse(answer=answer, model=model, sources=sources)
+
+
+@app.post("/chat/stream/v3_rag")
+def chat_stream_v3_rag(req: ChatRagRequest) -> StreamingResponse:
+    try:
+        client = _get_client()
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+    model = req.model or DEFAULT_MODEL
+
+    sources_raw = rag_store.query(collection=req.collection, query=req.messages[-1].content, top_k=req.top_k)
+    sources = [SourceChunk(**s) for s in sources_raw]
+
+    context = "\n\n".join(
+        [
+            f"[source {i + 1}] ({s.source_id}#{s.chunk_id})\n{s.content}"
+            for i, s in enumerate(sources)
+        ]
+    )
+
+    system = {
+        "role": "system",
+        "content": (
+            "You are a helpful assistant. Answer using ONLY the provided sources when possible. "
+            "If the sources are insufficient, say you don't know.\n\n"
+            "SOURCES:\n" + context
+        ),
+    }
+
+    def _gen() -> Iterable[str]:
+        try:
+            stream = client.chat.completions.create(
+                model=model,
+                messages=[system] + [m.model_dump() for m in req.messages],
+                max_completion_tokens=MAX_COMPLETION_TOKENS,
+                temperature=req.temperature,
+                top_p=req.top_p,
+                stream=True,
+            )
+        except Exception:
+            yield "[error] upstream error"
+            return
+
+        for chunk in stream:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            content = delta.content if delta else None
+            if content:
+                yield content
+
+        trailer = {
+            "sources": [s.model_dump() for s in sources],
+        }
+        yield "\n\n[[SOURCES_JSON]]\n"
+        yield json.dumps(trailer, ensure_ascii=False)
+        yield "\n[[/SOURCES_JSON]]\n"
 
     return StreamingResponse(
         _gen(),

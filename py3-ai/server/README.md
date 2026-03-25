@@ -85,3 +85,24 @@ curl -N http://127.0.0.1:8000/chat/stream/v3 \
     ]
   }'
 ```
+
+### Stream v3_rag (plain text + trailing sources)
+
+- Same as v3, but appends a *trailing* sources payload after the model stream ends.
+- The trailer is delimited so clients that don't support sources can ignore it.
+
+Request body: v3 fields + optional RAG params:
+
+- `collection` (default: `default`)
+- `top_k` (default: `5`)
+
+Streaming format:
+
+- Answer: raw plain text chunks.
+- Trailer:
+
+```
+\n\n[[SOURCES_JSON]]\n
+{"sources":[{"source_id":"...","chunk_id":"...","score":0.123,"content":"..."}]}
+\n[[/SOURCES_JSON]]\n
+```

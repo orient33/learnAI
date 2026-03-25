@@ -1,2 +1,14 @@
-venv
-**/*.pyc
+venv/
+
+# Python caches
+__pycache__/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+
+# RAG / vector store
+server/.chroma/
+
+# Common local files
+.env
+*.log

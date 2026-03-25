@@ -32,6 +32,7 @@ class ChatApi {
         maxOutputTokens: Int,
         onChunk: (String) -> Unit,
         isCancelled: () -> Boolean,
+        path: String = "/chat/stream/v3",
     ): StreamResult {
         return withContext(Dispatchers.IO) {
             val trimmedMessages = trimMessagesByChars(messages, maxHistoryChars)
@@ -49,7 +50,7 @@ class ChatApi {
             }
 
             val req = Request.Builder()
-                .url(baseUrl.trimEnd('/') + "/chat/stream/v3")
+                .url(baseUrl.trimEnd('/') + path)
                 .post(json.toString().toRequestBody("application/json".toMediaType()))
                 .build()
 

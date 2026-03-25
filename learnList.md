@@ -126,10 +126,10 @@ App 端清单：
 3) **RAG：从 1 个 PDF 建库到可问答**（2–3 天）
 
 ---
-
+# 学习过程
 0 py3-ai 相当于0的环境+API调用验证+流式
 
-阶段一
+## 阶段一
 1 py3-ai/server 即 最小Chat代理 FastAPI
 详细见 @py3-ai/server/README.md
  先实现 最小chat代理，用 FastAPI, 
@@ -141,6 +141,25 @@ App 端清单：
 2 andoridApp 移动端聊天UI+流式渲染
  androidApp/中
  目前只用了 流式 api
+ 添加了网络错误提示，markdown显示，最大token限制等
 
-3 next?
+## 阶段二
+3 后端
+移动端一般不直接做重型向量检索，建议：**App 端负责体验，Python 端负责 RAG**。
 
+学习点：
+- 文档切分（chunking）、embedding、向量检索、重排（rerank）
+- 数据清洗：PDF/HTML/Markdown 解析
+- 评测：检索命中率、答案一致性（非常关键）
+
+项目 2：个人知识库问答（RAG）
+后端（Python，建议 FastAPI）清单：
+- [ ] /ingest：上传或拉取文档 → 解析 → 切分 → embedding → 入库
+- [ ] /query：问题 → 检索 topK →（可选 rerank）→ 拼接上下文 → LLM 生成
+- [ ] 向量库选型（先简单）：FAISS/Chroma/SQLite-vec 选一个
+- [ ] 基础评测脚本：给定 Q/A 集合，跑检索与回答并输出指标
+
+App 端清单：
+- [ ] “知识源管理”：选择知识库、刷新、查看状态
+- [ ] 查询时显示引用来源（sources）
+- [ ] 流式输出 + 引用折叠展示

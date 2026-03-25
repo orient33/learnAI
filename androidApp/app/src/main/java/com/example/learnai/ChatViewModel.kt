@@ -148,6 +148,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             val assistantMsgId = repo.addMessage(cid, role = "assistant", content = "")
+            val raw = StringBuilder()
 
             val result = api.streamV3(
                 baseUrl = baseUrl,
@@ -155,6 +156,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 maxHistoryChars = maxHistoryChars,
                 maxOutputTokens = maxOutputTokens,
                 onChunk = { chunk ->
+                    raw.append(chunk)
                     viewModelScope.launch {
                         val current = _messages.value.lastOrNull { it.id == assistantMsgId }
                         val updated = (current?.content ?: "") + chunk
@@ -162,11 +164,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 },
                 isCancelled = { streamJob?.isCancelled == true },
+                path = "/chat/stream/v3_rag",
             )
 
             when (result) {
                 StreamResult.Completed -> {
-                    // no-op
+                    val parsed = RagTrailerParser.parse(raw.toString())
+                    if (parsed.sources.isNotEmpty()) {
+                        _messages.value = _messages.value.map {
+                            if (it.id == assistantMsgId) it.copy(content = parsed.answerText, sources = parsed.sources) else it
+                        }
+                        repo.updateMessageContent(assistantMsgId, parsed.answerText)
+                    }
                 }
 
                 StreamResult.Cancelled -> {
