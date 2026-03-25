@@ -21,6 +21,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = ChatRepository(DbProvider.get(app).chatDao())
 
+    private val maxHistoryChars = 12_000
+    private val maxOutputTokens = 2_048
+
     private val _baseUrl = MutableStateFlow("")
     val baseUrl: StateFlow<String> = _baseUrl
 
@@ -36,8 +39,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val _isStreaming = MutableStateFlow(false)
     val isStreaming: StateFlow<Boolean> = _isStreaming
 
+    private val _lastError = MutableStateFlow<ChatError?>(null)
+    val lastError: StateFlow<ChatError?> = _lastError
+
+    private val _canRetry = MutableStateFlow(false)
+    val canRetry: StateFlow<Boolean> = _canRetry
+
     private var streamJob: Job? = null
     private var conversationId: Long? = null
+
+    private var lastUserText: String? = null
 
     init {
         viewModelScope.launch {
@@ -93,13 +104,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String) {
         if (text.isBlank() || _isStreaming.value) return
+        sendInternal(text, isRetry = false)
+    }
 
+    fun retryLast() {
+        if (_isStreaming.value || !_canRetry.value) return
+        val t = lastUserText ?: return
+        sendInternal(t, isRetry = true)
+    }
+
+    private fun sendInternal(text: String, isRetry: Boolean) {
         val cid = conversationId
         if (cid == null) return
 
         val baseUrl = _baseUrl.value
         if (baseUrl.isBlank()) {
-            // still allow local persistence; just skip streaming
             viewModelScope.launch {
                 repo.addMessage(cid, role = "user", content = text)
                 repo.touchConversation(cid)
@@ -107,15 +126,21 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        _lastError.value = null
+        _canRetry.value = false
         _isStreaming.value = true
 
         streamJob = viewModelScope.launch {
             repo.touchConversation(cid)
-            val userMsgId = repo.addMessage(cid, role = "user", content = text)
+
+            val userMsgId = if (isRetry) null else repo.addMessage(cid, role = "user", content = text)
+            if (!isRetry) {
+                lastUserText = text
+            }
 
             // Default title: first user question first 10 chars
             val conv = repo.getConversation(cid)
-            if (conv?.title.isNullOrBlank()) {
+            if (!isRetry && conv?.title.isNullOrBlank()) {
                 val t = text.trim().take(10)
                 if (t.isNotBlank()) {
                     repo.renameConversation(cid, t)
@@ -124,26 +149,39 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
             val assistantMsgId = repo.addMessage(cid, role = "assistant", content = "")
 
-            try {
-                api.streamV3(
-                    baseUrl = baseUrl,
-                    messages = _messages.value + ChatMessage(Role.User, text, id = userMsgId),
-                    onChunk = { chunk ->
-                        viewModelScope.launch {
-                            val current = _messages.value.lastOrNull { it.id == assistantMsgId }
-                            val updated = (current?.content ?: "") + chunk
-                            repo.updateMessageContent(assistantMsgId, updated)
-                        }
-                    },
-                    isCancelled = { streamJob?.isCancelled == true },
-                )
-            } catch (e: Exception) {
-                val msg = e.message ?: "(no message)"
-                repo.updateMessageContent(assistantMsgId, "[error] ${e::class.java.simpleName}: $msg")
-            } finally {
-                repo.touchConversation(cid)
-                _isStreaming.value = false
+            val result = api.streamV3(
+                baseUrl = baseUrl,
+                messages = _messages.value + ChatMessage(Role.User, text, id = userMsgId),
+                maxHistoryChars = maxHistoryChars,
+                maxOutputTokens = maxOutputTokens,
+                onChunk = { chunk ->
+                    viewModelScope.launch {
+                        val current = _messages.value.lastOrNull { it.id == assistantMsgId }
+                        val updated = (current?.content ?: "") + chunk
+                        repo.updateMessageContent(assistantMsgId, updated)
+                    }
+                },
+                isCancelled = { streamJob?.isCancelled == true },
+            )
+
+            when (result) {
+                StreamResult.Completed -> {
+                    // no-op
+                }
+
+                StreamResult.Cancelled -> {
+                    repo.updateMessageContent(assistantMsgId, "[cancelled]")
+                }
+
+                is StreamResult.Failed -> {
+                    _lastError.value = result.error
+                    _canRetry.value = true
+                    repo.updateMessageContent(assistantMsgId, "[error] ${result.error.userMessage}")
+                }
             }
+
+            repo.touchConversation(cid)
+            _isStreaming.value = false
         }
     }
 

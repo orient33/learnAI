@@ -17,6 +17,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import com.example.learnai.ui.MarkdownText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +36,8 @@ fun ChatScreen(
 ) {
     val messages by vm.messages.collectAsState()
     val isStreaming by vm.isStreaming.collectAsState()
+    val lastError by vm.lastError.collectAsState()
+    val canRetry by vm.canRetry.collectAsState()
 
     var input by remember { mutableStateOf("") }
 
@@ -48,6 +51,25 @@ fun ChatScreen(
         ) {
             items(messages) { msg ->
                 MessageBubble(msg)
+            }
+        }
+
+        if (lastError != null && canRetry && !isStreaming) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = lastError?.userMessage ?: "",
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = { vm.retryLast() }) {
+                    Text("Retry")
+                }
             }
         }
 
@@ -99,9 +121,8 @@ private fun MessageBubble(msg: ChatMessage) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
     ) {
-        Text(
-            text = msg.content,
-            color = fg,
+        MarkdownText(
+            markdown = msg.content,
             modifier = Modifier
                 .background(bg, RoundedCornerShape(12.dp))
                 .padding(10.dp),
