@@ -86,6 +86,45 @@ curl -N http://127.0.0.1:8000/chat/stream/v3 \
   }'
 ```
 
+## Errors
+
+### JSON endpoints
+
+JSON endpoints (e.g. `/chat`, `/query`, `/ingest`, `/collections`) return structured errors:
+
+```json
+{
+  "error": {
+    "code": "CONFIG_MISSING",
+    "message": "Missing env var: MIFY1",
+    "details": {
+      "...": "..."
+    }
+  }
+}
+```
+
+Common codes:
+
+- `CONFIG_MISSING` (500): missing required env vars
+- `UPSTREAM_ERROR` (502): LLM provider call failed
+- `UPSTREAM_TIMEOUT` (504): LLM provider timed out
+- `VECTOR_STORE_ERROR` (500): Chroma/embedding errors
+
+### Plain-text streaming (v3 / v3_rag)
+
+Streaming endpoints keep plain text. Errors use a fixed prefix:
+
+```
+[error][CODE] message
+```
+
+Examples:
+
+- `[error][UPSTREAM_TIMEOUT] upstream timeout`
+- `[error][UPSTREAM_ERROR] upstream error`
+- `[error][VECTOR_STORE_ERROR] vector store error`
+
 ### Stream v3_rag (plain text + trailing sources)
 
 - Same as v3, but appends a *trailing* sources payload after the model stream ends.

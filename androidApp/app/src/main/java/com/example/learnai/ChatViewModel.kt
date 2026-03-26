@@ -231,7 +231,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 is StreamResult.Failed -> {
                     _lastError.value = result.error
                     _canRetry.value = true
-                    repo.updateMessageContent(assistantMsgId, "[error] ${result.error.userMessage}")
+
+                    val code = when (val e = result.error) {
+                        is ChatError.Network -> "NETWORK"
+                        is ChatError.Timeout -> "TIMEOUT"
+                        is ChatError.Http -> "HTTP_${e.code}"
+                        is ChatError.Cancelled -> "CANCELLED"
+                        is ChatError.Unknown -> "UNKNOWN"
+                    }
+                    repo.updateMessageContent(assistantMsgId, "[error][$code] ${result.error.userMessage}")
                 }
             }
 

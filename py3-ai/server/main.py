@@ -4,6 +4,8 @@ from collections.abc import Iterable
 
 import httpx
 from fastapi import FastAPI, HTTPException
+
+from .errors import http_error, stream_error
 from openai import OpenAI
 from pydantic import BaseModel, Field
 from starlette.responses import StreamingResponse
@@ -92,7 +94,7 @@ def chat(req: ChatRequest) -> ChatResponse:
     try:
         client = _get_client()
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise http_error("CONFIG_MISSING", str(e), 500)
 
     model = req.model or DEFAULT_MODEL
 
@@ -104,8 +106,10 @@ def chat(req: ChatRequest) -> ChatResponse:
             temperature=req.temperature,
             top_p=req.top_p,
         )
+    except httpx.TimeoutException:
+        raise http_error("UPSTREAM_TIMEOUT", "upstream timeout", 504)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Upstream error: {e}")
+        raise http_error("UPSTREAM_ERROR", f"Upstream error: {e}", 502)
 
     content = ""
     if completion.choices and completion.choices[0].message:
@@ -119,7 +123,7 @@ def chat_stream(req: ChatRequest) -> StreamingResponse:
     try:
         client = _get_client()
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise http_error("CONFIG_MISSING", str(e), 500)
 
     model = req.model or DEFAULT_MODEL
 
@@ -161,7 +165,7 @@ def chat_stream_v2(req: ChatRequest) -> StreamingResponse:
     try:
         client = _get_client()
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise http_error("CONFIG_MISSING", str(e), 500)
 
     model = req.model or DEFAULT_MODEL
 
@@ -203,7 +207,7 @@ def chat_stream_v3(req: ChatRequest) -> StreamingResponse:
     try:
         client = _get_client()
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise http_error("CONFIG_MISSING", str(e), 500)
 
     model = req.model or DEFAULT_MODEL
 
@@ -217,9 +221,12 @@ def chat_stream_v3(req: ChatRequest) -> StreamingResponse:
                 top_p=req.top_p,
                 stream=True,
             )
+        except httpx.TimeoutException:
+            yield stream_error("UPSTREAM_TIMEOUT", "upstream timeout")
+            return
         except Exception:
             # v3 is plain text; keep errors plain text too.
-            yield "[error] upstream error"
+            yield stream_error("UPSTREAM_ERROR", "upstream error")
             return
 
         for chunk in stream:
@@ -240,26 +247,36 @@ def chat_stream_v3(req: ChatRequest) -> StreamingResponse:
 
 @app.get("/collections", response_model=CollectionsListResponse)
 def collections_list() -> CollectionsListResponse:
-    return CollectionsListResponse(collections=rag_store.list_collections())
+    try:
+        return CollectionsListResponse(collections=rag_store.list_collections())
+    except Exception as e:
+        raise http_error("VECTOR_STORE_ERROR", f"vector store error: {e}", 500)
 
 
 @app.post("/collections/clear", response_model=CollectionsClearResponse)
 def collections_clear(req: CollectionsClearRequest) -> CollectionsClearResponse:
-    deleted = rag_store.clear_collection(req.collection)
+    try:
+        deleted = rag_store.clear_collection(req.collection)
+    except Exception as e:
+        raise http_error("VECTOR_STORE_ERROR", f"vector store error: {e}", 500)
+
     return CollectionsClearResponse(collection=req.collection, deleted=deleted)
 
 
 @app.post("/ingest", response_model=IngestResponse)
 def ingest(req: IngestRequest) -> IngestResponse:
     chunks_added = 0
-    for item in req.items:
-        chunks_added += rag_store.ingest(
-            collection=req.collection,
-            source_id=item.source_id,
-            content=item.content,
-            chunk_size=req.chunk_size,
-            chunk_overlap=req.chunk_overlap,
-        )
+    try:
+        for item in req.items:
+            chunks_added += rag_store.ingest(
+                collection=req.collection,
+                source_id=item.source_id,
+                content=item.content,
+                chunk_size=req.chunk_size,
+                chunk_overlap=req.chunk_overlap,
+            )
+    except Exception as e:
+        raise http_error("VECTOR_STORE_ERROR", f"vector store error: {e}", 500)
 
     return IngestResponse(collection=req.collection, chunks_added=chunks_added)
 
@@ -269,11 +286,14 @@ def query(req: QueryRequest) -> QueryResponse:
     try:
         client = _get_client()
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise http_error("CONFIG_MISSING", str(e), 500)
 
     model = req.model or DEFAULT_MODEL
 
-    sources_raw = rag_store.query(collection=req.collection, query=req.query, top_k=req.top_k)
+    try:
+        sources_raw = rag_store.query(collection=req.collection, query=req.query, top_k=req.top_k)
+    except Exception as e:
+        raise http_error("VECTOR_STORE_ERROR", f"vector store error: {e}", 500)
     sources = [SourceChunk(**s) for s in sources_raw]
 
     context = "\n\n".join(
@@ -303,8 +323,10 @@ def query(req: QueryRequest) -> QueryResponse:
             temperature=req.temperature,
             top_p=req.top_p,
         )
+    except httpx.TimeoutException:
+        raise http_error("UPSTREAM_TIMEOUT", "upstream timeout", 504)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Upstream error: {e}")
+        raise http_error("UPSTREAM_ERROR", f"Upstream error: {e}", 502)
 
     answer = ""
     if completion.choices and completion.choices[0].message:
@@ -318,11 +340,22 @@ def chat_stream_v3_rag(req: ChatRagRequest) -> StreamingResponse:
     try:
         client = _get_client()
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise http_error("CONFIG_MISSING", str(e), 500)
 
     model = req.model or DEFAULT_MODEL
 
-    sources_raw = rag_store.query(collection=req.collection, query=req.messages[-1].content, top_k=req.top_k)
+    try:
+        sources_raw = rag_store.query(collection=req.collection, query=req.messages[-1].content, top_k=req.top_k)
+    except Exception:
+        # v3 is plain text; keep errors plain text too.
+        return StreamingResponse(
+            iter([stream_error("VECTOR_STORE_ERROR", "vector store error")]),
+            media_type="text/plain; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
     sources = [SourceChunk(**s) for s in sources_raw]
 
     context = "\n\n".join(
@@ -351,8 +384,11 @@ def chat_stream_v3_rag(req: ChatRagRequest) -> StreamingResponse:
                 top_p=req.top_p,
                 stream=True,
             )
+        except httpx.TimeoutException:
+            yield stream_error("UPSTREAM_TIMEOUT", "upstream timeout")
+            return
         except Exception:
-            yield "[error] upstream error"
+            yield stream_error("UPSTREAM_ERROR", "upstream error")
             return
 
         for chunk in stream:
