@@ -137,4 +137,7 @@ done
 b collection管理
 - GET  /collections   /列出会话
 - POST /collections/clear（清空某个 collection）
+中间有几次 chroma数据库版本导致报错， fix
+clear验证了
+
 c 错误码明确

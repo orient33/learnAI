@@ -69,7 +69,9 @@ class RagStore:
 
     def clear_collection(self, name: str) -> int:
         col = self._collection(name)
-        res = col.get(include=["ids"])
+
+        # Chroma v0.6.0 does not accept "ids" in include for get(); ids are always present.
+        res = col.get(include=["documents"])
         ids = res.get("ids") or []
         if ids:
             col.delete(ids=ids)
@@ -87,7 +89,7 @@ class RagStore:
         col = self._collection(collection)
 
         # Dedup/overwrite: remove previous chunks for the same source_id.
-        existing = col.get(where={"source_id": source_id}, include=["ids"])
+        existing = col.get(where={"source_id": source_id}, include=["documents"])
         existing_ids = existing.get("ids") or []
         if existing_ids:
             col.delete(ids=existing_ids)

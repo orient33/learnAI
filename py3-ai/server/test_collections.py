@@ -9,7 +9,7 @@ class _FakeCollection:
         self.deleted: list[str] = []
 
     def get(self, include: list[str]):  # noqa: ANN001
-        assert include == ["ids"]
+        assert include == ["documents"]
         return {"ids": list(self._ids)}
 
     def delete(self, ids: list[str]):  # noqa: ANN001

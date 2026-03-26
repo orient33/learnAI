@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +52,9 @@ fun IngestScreen(
     var content by remember { mutableStateOf("") }
 
     val uiState by vm.ingestState.collectAsState()
+    val collectionsState by vm.collectionsState.collectAsState()
+
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
 
@@ -104,6 +109,44 @@ fun IngestScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = collectionsState.status != CollectionsStatus.Loading,
+                        onClick = { vm.refreshCollections() },
+                    ) {
+                        Text(if (collectionsState.status == CollectionsStatus.Loading) "刷新中..." else "刷新列表")
+                    }
+
+                    if (collectionsState.status == CollectionsStatus.Error && !collectionsState.lastError.isNullOrBlank()) {
+                        Text(
+                            collectionsState.lastError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+
+                if (collectionsState.collections.isNotEmpty()) {
+                    Text(
+                        "Collections (${collectionsState.collections.size}):",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    collectionsState.collections.forEach { c ->
+                        val selected = collection == c
+                        Text(
+                            text = if (selected) "✓ $c" else c,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    collection = c
+                                    vm.setIngestError("已选择：$c")
+                                }
+                                .padding(vertical = 4.dp),
+                        )
+                    }
+                }
 
                 OutlinedTextField(
                     value = sourceId,
@@ -162,6 +205,13 @@ fun IngestScreen(
                     ) {
                         Text(if (uiState.status == IngestStatus.Ingesting) "导入中..." else "导入")
                     }
+
+                    Button(
+                        enabled = uiState.status != IngestStatus.Ingesting,
+                        onClick = { showClearConfirm = true },
+                    ) {
+                        Text("清空")
+                    }
                 }
 
                 OutlinedTextField(
@@ -174,14 +224,23 @@ fun IngestScreen(
 
                 when (uiState.status) {
                     IngestStatus.Idle -> {}
-                    IngestStatus.Ingesting -> Text("正在导入...", style = MaterialTheme.typography.bodySmall)
+                    IngestStatus.Ingesting -> Text("处理中...", style = MaterialTheme.typography.bodySmall)
                     IngestStatus.Success -> {
                         val r = uiState.lastResult
-                        if (r != null) {
-                            Text(
-                                "完成：collection=${r.collection}，chunks_added=${r.chunksAdded}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                        val c = uiState.lastClearResult
+                        when {
+                            r != null -> {
+                                Text(
+                                    "完成：collection=${r.collection}，chunks_added=${r.chunksAdded}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            c != null -> {
+                                Text(
+                                    "已清空：collection=${c.collection}，deleted=${c.deleted}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                         }
                     }
                     IngestStatus.Error -> {
@@ -191,6 +250,31 @@ fun IngestScreen(
                     }
                 }
             }
+        }
+
+        if (showClearConfirm) {
+            val col = collection.trim().ifBlank { "default" }
+
+            AlertDialog(
+                onDismissRequest = { showClearConfirm = false },
+                title = { Text("清空 collection？") },
+                text = { Text("将清空 collection：$col\n此操作不可恢复。") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            showClearConfirm = false
+                            vm.clearCollection(col)
+                        },
+                    ) {
+                        Text("确认清空")
+                    }
+                },
+                dismissButton = {
+                    Button(onClick = { showClearConfirm = false }) {
+                        Text("取消")
+                    }
+                },
+            )
         }
 
         Text(

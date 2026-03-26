@@ -27,11 +27,26 @@ data class IngestUiState(
     val lastResult: IngestApi.IngestResult? = null,
     val lastError: String? = null,
     val lastUsedSourceId: String? = null,
+    val lastClearResult: CollectionsApi.ClearResult? = null,
+)
+
+enum class CollectionsStatus {
+    Idle,
+    Loading,
+    Success,
+    Error,
+}
+
+data class CollectionsUiState(
+    val status: CollectionsStatus = CollectionsStatus.Idle,
+    val collections: List<String> = emptyList(),
+    val lastError: String? = null,
 )
 
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi()
     private val ingestApi = IngestApi()
+    private val collectionsApi = CollectionsApi()
     private val settingsStore = com.example.learnai.settings.SettingsStore(app)
 
     private val repo = ChatRepository(DbProvider.get(app).chatDao())
@@ -62,6 +77,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _ingestState = MutableStateFlow(IngestUiState())
     val ingestState: StateFlow<IngestUiState> = _ingestState
+
+    private val _collectionsState = MutableStateFlow(CollectionsUiState())
+    val collectionsState: StateFlow<CollectionsUiState> = _collectionsState
 
     private var streamJob: Job? = null
     private var conversationId: Long? = null
@@ -247,7 +265,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
-        _ingestState.value = IngestUiState(status = IngestStatus.Ingesting, lastUsedSourceId = sourceId)
+        _ingestState.value = IngestUiState(
+            status = IngestStatus.Ingesting,
+            lastUsedSourceId = sourceId,
+            lastClearResult = null,
+        )
 
         viewModelScope.launch {
             val result = ingestApi.ingest(
@@ -273,6 +295,69 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         status = IngestStatus.Error,
                         lastError = e.message ?: "ingest failed",
                         lastUsedSourceId = sourceId,
+                    )
+                }
+        }
+    }
+
+    fun clearCollection(collection: String) {
+        val baseUrl = _baseUrl.value
+        if (baseUrl.isBlank()) {
+            _ingestState.value = _ingestState.value.copy(status = IngestStatus.Error, lastError = "baseUrl is blank")
+            return
+        }
+
+        _ingestState.value = _ingestState.value.copy(
+            status = IngestStatus.Ingesting,
+            lastError = null,
+            lastResult = null,
+            lastClearResult = null,
+        )
+
+        viewModelScope.launch {
+            val result = collectionsApi.clear(
+                baseUrl = baseUrl,
+                collection = collection,
+            )
+
+            result
+                .onSuccess { r ->
+                    _ingestState.value = _ingestState.value.copy(
+                        status = IngestStatus.Success,
+                        lastClearResult = r,
+                    )
+                }
+                .onFailure { e ->
+                    _ingestState.value = _ingestState.value.copy(
+                        status = IngestStatus.Error,
+                        lastError = e.message ?: "clear failed",
+                    )
+                }
+        }
+    }
+
+    fun refreshCollections() {
+        val baseUrl = _baseUrl.value
+        if (baseUrl.isBlank()) {
+            _collectionsState.value = CollectionsUiState(status = CollectionsStatus.Error, lastError = "baseUrl is blank")
+            return
+        }
+
+        _collectionsState.value = _collectionsState.value.copy(status = CollectionsStatus.Loading, lastError = null)
+
+        viewModelScope.launch {
+            val result = collectionsApi.list(baseUrl = baseUrl)
+            result
+                .onSuccess { r ->
+                    _collectionsState.value = CollectionsUiState(
+                        status = CollectionsStatus.Success,
+                        collections = r.collections,
+                    )
+                }
+                .onFailure { e ->
+                    _collectionsState.value = CollectionsUiState(
+                        status = CollectionsStatus.Error,
+                        lastError = e.message ?: "list failed",
                     )
                 }
         }

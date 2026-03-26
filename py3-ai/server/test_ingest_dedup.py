@@ -11,7 +11,7 @@ class _FakeCollection:
 
     def get(self, where: dict, include: list[str]):  # noqa: ANN001
         assert where == {"source_id": "demo"}
-        assert include == ["ids"]
+        assert include == ["documents"]
         return {"ids": list(self._get_ids)}
 
     def delete(self, ids: list[str]):  # noqa: ANN001
