@@ -51,6 +51,30 @@ class RagStore:
     def _collection(self, name: str):
         return self._client().get_or_create_collection(name=name)
 
+    def list_collections(self) -> list[str]:
+        client = self._client()
+        cols = client.list_collections()
+
+        # Chroma behavior differs across versions:
+        # - v0.6.0: returns list[str] (names)
+        # - older: returns list[Collection] with .name
+        if not cols:
+            return []
+
+        first = cols[0]
+        if isinstance(first, str):
+            return list(cols)
+
+        return [c.name for c in cols]
+
+    def clear_collection(self, name: str) -> int:
+        col = self._collection(name)
+        res = col.get(include=["ids"])
+        ids = res.get("ids") or []
+        if ids:
+            col.delete(ids=ids)
+        return len(ids)
+
     def ingest(
         self,
         *,

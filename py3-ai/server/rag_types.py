@@ -21,6 +21,19 @@ class IngestResponse(BaseModel):
     chunks_added: int
 
 
+class CollectionsListResponse(BaseModel):
+    collections: list[str]
+
+
+class CollectionsClearRequest(BaseModel):
+    collection: str
+
+
+class CollectionsClearResponse(BaseModel):
+    collection: str
+    deleted: int
+
+
 class SourceChunk(BaseModel):
     source_id: str
     chunk_id: str

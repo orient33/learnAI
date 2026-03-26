@@ -9,7 +9,16 @@ from pydantic import BaseModel, Field
 from starlette.responses import StreamingResponse
 
 from .rag_store import RagStore
-from .rag_types import IngestRequest, IngestResponse, QueryRequest, QueryResponse, SourceChunk
+from .rag_types import (
+    CollectionsListResponse,
+    CollectionsClearRequest,
+    CollectionsClearResponse,
+    IngestRequest,
+    IngestResponse,
+    QueryRequest,
+    QueryResponse,
+    SourceChunk,
+)
 
 APP_TITLE = "py3-ai chat server"
 
@@ -227,6 +236,17 @@ def chat_stream_v3(req: ChatRequest) -> StreamingResponse:
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@app.get("/collections", response_model=CollectionsListResponse)
+def collections_list() -> CollectionsListResponse:
+    return CollectionsListResponse(collections=rag_store.list_collections())
+
+
+@app.post("/collections/clear", response_model=CollectionsClearResponse)
+def collections_clear(req: CollectionsClearRequest) -> CollectionsClearResponse:
+    deleted = rag_store.clear_collection(req.collection)
+    return CollectionsClearResponse(collection=req.collection, deleted=deleted)
 
 
 @app.post("/ingest", response_model=IngestResponse)
