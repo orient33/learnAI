@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
                     scope.launch { drawerState.close() }
                 }
 
-                androidx.activity.compose.BackHandler(enabled = !drawerState.isOpen && route == AppRoute.Settings) {
+                androidx.activity.compose.BackHandler(enabled = !drawerState.isOpen && route != AppRoute.Chat) {
                     route = AppRoute.Chat
                 }
 
@@ -87,7 +87,11 @@ class MainActivity : ComponentActivity() {
                             CenterAlignedTopAppBar(
                                 title = {
                                     Text(
-                                        text = if (route == AppRoute.Chat) "Chat" else "设置",
+                                        text = when (route) {
+                                            AppRoute.Chat -> "Chat"
+                                            AppRoute.Ingest -> "导入"
+                                            AppRoute.Settings -> "设置"
+                                        },
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                 },
@@ -102,6 +106,7 @@ class MainActivity : ComponentActivity() {
                         val vm: ChatViewModel = viewModel()
                         when (route) {
                             AppRoute.Chat -> ChatScreen(vm = vm, modifier = Modifier.padding(innerPadding))
+                            AppRoute.Ingest -> IngestScreen(vm = vm)
                             AppRoute.Settings -> SettingsScreen(vm = vm)
                         }
                     }

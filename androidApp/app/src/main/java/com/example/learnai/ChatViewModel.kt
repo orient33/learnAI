@@ -15,8 +15,23 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+enum class IngestStatus {
+    Idle,
+    Ingesting,
+    Success,
+    Error,
+}
+
+data class IngestUiState(
+    val status: IngestStatus = IngestStatus.Idle,
+    val lastResult: IngestApi.IngestResult? = null,
+    val lastError: String? = null,
+    val lastUsedSourceId: String? = null,
+)
+
 class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi()
+    private val ingestApi = IngestApi()
     private val settingsStore = com.example.learnai.settings.SettingsStore(app)
 
     private val repo = ChatRepository(DbProvider.get(app).chatDao())
@@ -44,6 +59,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _canRetry = MutableStateFlow(false)
     val canRetry: StateFlow<Boolean> = _canRetry
+
+    private val _ingestState = MutableStateFlow(IngestUiState())
+    val ingestState: StateFlow<IngestUiState> = _ingestState
 
     private var streamJob: Job? = null
     private var conversationId: Long? = null
@@ -91,11 +109,18 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 .collect { rows ->
+                    // Preserve in-memory fields (e.g. sources) when DB rows update.
+                    val prevById = _messages.value.associateBy { it.id }
+
                     _messages.value = rows.map { row ->
+                        val role = if (row.role == "user") Role.User else Role.Assistant
+                        val prev = prevById[row.id]
+
                         ChatMessage(
-                            role = if (row.role == "user") Role.User else Role.Assistant,
+                            role = role,
                             content = row.content,
                             id = row.id,
+                            sources = prev?.sources ?: emptyList(),
                         )
                     }
                 }
@@ -170,11 +195,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             when (result) {
                 StreamResult.Completed -> {
                     val parsed = RagTrailerParser.parse(raw.toString())
+
+                    // Persist only the answer text; sources live in memory (ChatMessage.sources) for now.
+                    repo.updateMessageContent(assistantMsgId, parsed.answerText)
+
                     if (parsed.sources.isNotEmpty()) {
                         _messages.value = _messages.value.map {
                             if (it.id == assistantMsgId) it.copy(content = parsed.answerText, sources = parsed.sources) else it
                         }
-                        repo.updateMessageContent(assistantMsgId, parsed.answerText)
                     }
                 }
 
@@ -198,6 +226,60 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         streamJob?.cancel()
         streamJob = null
         _isStreaming.value = false
+    }
+
+    fun ingest(
+        collection: String,
+        sourceId: String,
+        content: String,
+        contentType: String,
+        chunkSize: Int,
+        chunkOverlap: Int,
+    ) {
+        val baseUrl = _baseUrl.value
+        if (baseUrl.isBlank()) {
+            _ingestState.value = IngestUiState(status = IngestStatus.Error, lastError = "baseUrl is blank")
+            return
+        }
+
+        if (content.isBlank()) {
+            _ingestState.value = IngestUiState(status = IngestStatus.Error, lastError = "内容不能为空")
+            return
+        }
+
+        _ingestState.value = IngestUiState(status = IngestStatus.Ingesting, lastUsedSourceId = sourceId)
+
+        viewModelScope.launch {
+            val result = ingestApi.ingest(
+                baseUrl = baseUrl,
+                sourceId = sourceId,
+                content = content,
+                contentType = contentType,
+                collection = collection,
+                chunkSize = chunkSize,
+                chunkOverlap = chunkOverlap,
+            )
+
+            result
+                .onSuccess { r ->
+                    _ingestState.value = IngestUiState(
+                        status = IngestStatus.Success,
+                        lastResult = r,
+                        lastUsedSourceId = sourceId,
+                    )
+                }
+                .onFailure { e ->
+                    _ingestState.value = IngestUiState(
+                        status = IngestStatus.Error,
+                        lastError = e.message ?: "ingest failed",
+                        lastUsedSourceId = sourceId,
+                    )
+                }
+        }
+    }
+
+    fun setIngestError(message: String) {
+        _ingestState.value = _ingestState.value.copy(status = IngestStatus.Error, lastError = message)
     }
 
     fun selectConversation(conversationId: Long) {

@@ -100,4 +100,26 @@ top_p 采样xxx的， 越大越多样性。
      - collection 管理（列出/清空）
      - 返回更明确错误码（embedding 下载失败/Chroma 写入失败）
   你想先做哪一个：(1) App 端 Ingest 入口 / (2) Sources 交互 / (3) 后端增强
+--------------------------------------------------------
+已把 Ingest 做成可用入口（不再需要 curl 手动喂）。
+  你现在在 App 里怎么用
+   - 左侧抽屉新增 “导入” 菜单
+   - 进入后可：
+     - 选择文件（txt/md）读取内容
+     - 或直接 粘贴文本
+     - 填 collection / source_id / content_type / chunk_size / chunk_overlap
+     - 点 导入 → 显示 chunks_added 或错误原因
+  相关改动点（代码）
+   - 新增页面：androidApp/app/src/main/java/com/example/learnai/IngestScreen.kt
+   - 路由新增：AppRoute.Ingest（Nav.kt）
+   - 抽屉新增入口：DrawerContent.kt
+   - MainActivity.kt 增加 Ingest 路由渲染 + 标题
+   - ChatViewModel.kt 增加 ingest 状态 + 调用 IngestApi.ingest()
+  构建验证
+   - ./gradlew :app:assembleDebug ✅
+   - ./gradlew :app:lintDebug ✅（lint 在你当前工程环境会崩，我在 app/build.gradle.kts 里禁用了几个会触发崩溃的 detector，让 lint 能跑完）
+   - ./gradlew :app:testDebugUnitTest ✅（当前无单测）
+  接下来要不要我做第 4 步“最小手动验证脚本/步骤”（比如 adb reverse + 后端启动 + 导入 demo.md + 立刻去 Chat 问一句看到 sources
+  -------已经验证，通过手机app中导入的文本后， 提问关联的内容，可以正确答出-----------
+
   
