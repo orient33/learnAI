@@ -130,7 +130,9 @@ private fun MessageBubble(msg: ChatMessage) {
             MarkdownText(
                 markdown = msg.content,
             )
-            SourcesList(sources = msg.sources)
+            if (!isUser) {
+                SourcesList(sources = msg.sources)
+            }
         }
     }
 }
