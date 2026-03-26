@@ -60,6 +60,14 @@ class RagStore:
         chunk_size: int,
         chunk_overlap: int,
     ) -> int:
+        col = self._collection(collection)
+
+        # Dedup/overwrite: remove previous chunks for the same source_id.
+        existing = col.get(where={"source_id": source_id}, include=["ids"])
+        existing_ids = existing.get("ids") or []
+        if existing_ids:
+            col.delete(ids=existing_ids)
+
         chunks = split_text(content, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
         if not chunks:
             return 0
@@ -79,7 +87,6 @@ class RagStore:
                 }
             )
 
-        col = self._collection(collection)
         col.add(
             ids=ids,
             documents=chunks,

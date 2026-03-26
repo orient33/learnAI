@@ -121,5 +121,20 @@ top_p 采样xxx的， 越大越多样性。
    - ./gradlew :app:testDebugUnitTest ✅（当前无单测）
   接下来要不要我做第 4 步“最小手动验证脚本/步骤”（比如 adb reverse + 后端启动 + 导入 demo.md + 立刻去 Chat 问一句看到 sources
   -------已经验证，通过手机app中导入的文本后， 提问关联的内容，可以正确答出-----------
-
-  
+2） Source体验升级
+添加可展开，折叠的Source区域 （跳转没测试--rag没有file管理呢）
+- 默认折叠：现在会显示 `Sources (n)`，点击展开/收起
+- 点击任意 source：弹出详情对话框（source_id / chunk_id / score / content）
+- 支持复制：对话框里点“复制”把 content 放到剪贴板
+- 仅 assistant 消息显示 sources（user 不显示）
+3）后端稳健性
+a /ingest 去重覆盖（强烈推荐）
+- 同 collection + source_id：先删除旧 chunks 再写入
+- 解决反复导入导致重复命中/噪声累积
+done
+- 同 collection + source_id：先查旧 ids -> delete -> 再 add 新 chunks
+- pytest 已跑过（新增 test_ingest_dedup.py）
+b collection管理
+- GET  /collections   /列出会话
+- POST /collections/clear（清空某个 collection）
+c 错误码明确
