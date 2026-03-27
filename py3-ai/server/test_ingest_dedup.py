@@ -31,9 +31,16 @@ class _TestRagStore(RagStore):
         return self._fake_col
 
     def _embedder(self):  # type: ignore[override]
+        class _Enc:
+            def __init__(self, data):  # noqa: ANN001
+                self._data = data
+
+            def tolist(self):
+                return self._data
+
         class _E:
             def encode(self, chunks, normalize_embeddings=True):  # noqa: ANN001
-                return [[0.0] * 3 for _ in chunks]
+                return _Enc([[0.0] * 3 for _ in chunks])
 
         return _E()
 

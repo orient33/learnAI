@@ -141,3 +141,6 @@ b collection管理
 clear验证了
 
 c 错误码明确
+并添加 test_smoke_api等测试。 python -m pytest .. see @py3-ai/server/README.md
+
+阶段三 ?

@@ -125,6 +125,38 @@ Examples:
 - `[error][UPSTREAM_ERROR] upstream error`
 - `[error][VECTOR_STORE_ERROR] vector store error`
 
+## Tests
+
+All tests live under `server/test_*.py` and can be run with:
+
+```bash
+cd ~/learnAI/py3-ai
+. venv/bin/activate
+python -m pytest
+```
+
+What each test file covers:
+
+- `test_smoke_api.py`
+  - End-to-end API smoke: `/collections -> /ingest -> /query -> /collections/clear -> /query`.
+  - Uses `fastapi.testclient.TestClient`.
+  - Monkeypatches the LLM client so tests do not require real `MIFY1/MIFY_URL` or network access.
+  - Uses a per-test `CHROMA_DIR` under `tmp_path` to avoid polluting local data.
+
+- `test_rag_store.py`
+  - Unit tests for text chunking (`split_text`).
+
+- `test_ingest_dedup.py`
+  - Unit test for ingest overwrite/dedup: same `source_id` replaces previous chunks.
+
+- `test_collections.py`
+  - Unit tests for collection management helpers:
+    - `list_collections()` (supports both Chroma return shapes)
+    - `clear_collection()` deletes all ids
+
+- `test_errors.py`
+  - Verifies structured JSON error payload for missing env (`CONFIG_MISSING`).
+
 ### Stream v3_rag (plain text + trailing sources)
 
 - Same as v3, but appends a *trailing* sources payload after the model stream ends.
