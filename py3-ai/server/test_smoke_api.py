@@ -87,7 +87,7 @@ def test_smoke_collections_ingest_query_clear_query(monkeypatch, tmp_path) -> No
     assert r.status_code == 200
     assert r.json()["deleted"] >= 1
 
-    # query again (should return empty sources)
+    # query again (should return empty sources; still returns an answer via fallback)
     r = c.post(
         "/query",
         json={

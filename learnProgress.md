@@ -143,4 +143,25 @@ clear验证了
 c 错误码明确
 并添加 test_smoke_api等测试。 python -m pytest .. see @py3-ai/server/README.md
 
-阶段三 ?
+### RAG 与 LLM的关系
+ RAG 本身不“连接”LLM；它负责把你的问题变成“可检索的向量”，在向量库里找 topK chunks，然后把这些 chunks 作为“上下文”拼进 prompt，再调用 LLM。
+ 
+ 在本项目里链路是：
+ 
+ 1) /ingest（RagStore.ingest）
+ - split_text() 把文档切 chunk
+ - sentence-transformers 生成每个 chunk 的 embedding
+ - 写入 Chroma（documents + embeddings + metadatas[source_id, chunk_index]）
+ 
+ 2) /query（main.py）
+ - RagStore.query()：对 req.query 做 embedding + 在 Chroma 检索 top_k，得到 sources（chunk 文本 + 分数）
+ - main.py 把 sources 拼成一个 system prompt（SOURCES: ...）
+ - 然后调用 OpenAI SDK（client.chat.completions.create）生成 answer
+ 
+ 3) /chat/stream/v3_rag（main.py）
+ - 同样先 RagStore.query() 拿 sources
+ - 把 sources 注入 system prompt
+ - 再用 OpenAI SDK 做 stream=True 流式输出
+ - 最后追加 SOURCES_JSON trailer 给 App 展示
+ 
+ 一句话：RagStore ↔ Chroma 负责“检索”，LLM 调用在 main.py 里完成（把检索结果塞进 messages 后再请求模型

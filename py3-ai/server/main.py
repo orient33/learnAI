@@ -303,17 +303,29 @@ def query(req: QueryRequest) -> QueryResponse:
         ]
     )
 
+    if sources:
+        system_content = (
+            "You are a helpful assistant. Answer using ONLY the provided sources when possible. "
+            "If the sources are insufficient, say you don't know.\n\n"
+            "SOURCES:\n" + context
+        )
+    else:
+        # Fallback: allow general answering when the knowledge base has no hits.
+        system_content = "You are a helpful assistant."
+
     messages = [
         {
             "role": "system",
-            "content": (
-                "You are a helpful assistant. Answer using ONLY the provided sources when possible. "
-                "If the sources are insufficient, say you don't know.\n\n"
-                "SOURCES:\n" + context
-            ),
+            "content": system_content,
         },
         {"role": "user", "content": req.query},
     ]
+
+    preview = [
+        {"role": m["role"], "content_preview": (m["content"][:300] + "…") if len(m["content"]) > 300 else m["content"]}
+        for m in messages
+    ]
+    print("[debug][rag][query] messages=", preview)
 
     try:
         completion = client.chat.completions.create(
@@ -365,14 +377,28 @@ def chat_stream_v3_rag(req: ChatRagRequest) -> StreamingResponse:
         ]
     )
 
-    system = {
-        "role": "system",
-        "content": (
+    if sources:
+        system_content = (
             "You are a helpful assistant. Answer using ONLY the provided sources when possible. "
             "If the sources are insufficient, say you don't know.\n\n"
             "SOURCES:\n" + context
-        ),
+        )
+    else:
+        # Fallback: allow general answering when the knowledge base has no hits.
+        system_content = "You are a helpful assistant."
+
+    system = {
+        "role": "system",
+        "content": system_content,
     }
+
+    preview = [
+        {"role": system["role"], "content_preview": (system["content"][:300] + "…") if len(system["content"]) > 300 else system["content"]}
+    ] + [
+        {"role": m.role, "content_preview": (m.content[:300] + "…") if len(m.content) > 300 else m.content}
+        for m in req.messages
+    ]
+    print("[debug][rag][v3_rag] messages=", preview)
 
     def _gen() -> Iterable[str]:
         try:
