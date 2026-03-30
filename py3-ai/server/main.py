@@ -56,6 +56,15 @@ class ChatRagRequest(ChatRequest):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
+class VisionStreamRequest(BaseModel):
+    messages: list[ChatMessage]
+    image_base64: str
+    image_mime: str | None = Field(default=None, description="image/jpeg | image/png")
+    model: str | None = Field(default=None, description="Override model name")
+    temperature: float | None = Field(default=None)
+    top_p: float | None = Field(default=None)
+
+
 class ChatResponse(BaseModel):
     content: str
     model: str
@@ -82,6 +91,23 @@ def _sse_event(event: str, data: str) -> str:
     safe_data = data.replace("\r", "").split("\n")
     lines = "".join([f"data: {line}\n" for line in safe_data])
     return f"event: {event}\n{lines}\n"
+
+
+def _data_url_from_base64(image_base64: str, image_mime: str | None) -> tuple[str, str]:
+    raw = image_base64.strip()
+
+    # Allow passing a full data URL to simplify callers.
+    if raw.startswith("data:"):
+        return raw, image_mime or ""
+
+    # Some clients may send only the base64 part; build a data URL.
+    mime = image_mime or "image/jpeg"
+
+    # Strip accidental prefixes like "data:image/jpeg;base64," if caller provided both.
+    if "," in raw and raw.split(",", 1)[0].endswith(";base64"):
+        raw = raw.split(",", 1)[1]
+
+    return f"data:{mime};base64,{raw}", mime
 
 
 @app.get("/health")
@@ -345,6 +371,78 @@ def query(req: QueryRequest) -> QueryResponse:
         answer = completion.choices[0].message.content or ""
 
     return QueryResponse(answer=answer, model=model, sources=sources)
+
+
+@app.post("/chat/stream/v3_vision")
+def chat_stream_v3_vision(req: VisionStreamRequest) -> StreamingResponse:
+    try:
+        client = _get_client()
+    except RuntimeError as e:
+        raise http_error("CONFIG_MISSING", str(e), 500)
+
+    model = req.model or "xiaomi/mimo-v2-omni"
+
+    try:
+        image_url, mime = _data_url_from_base64(req.image_base64, req.image_mime)
+    except Exception:
+        return StreamingResponse(
+            iter([stream_error("BAD_REQUEST", "invalid image_base64")]),
+            media_type="text/plain; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    def _gen() -> Iterable[str]:
+        try:
+            stream = client.chat.completions.create(
+                model=model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": req.messages[-1].content if req.messages else ""},
+                            {"type": "image_url", "image_url": {"url": image_url}},
+                        ],
+                    }
+                ],
+                max_completion_tokens=MAX_COMPLETION_TOKENS,
+                temperature=req.temperature,
+                top_p=req.top_p,
+                stream=True,
+            )
+        except httpx.TimeoutException:
+            yield stream_error("UPSTREAM_TIMEOUT", "upstream timeout")
+            return
+        except Exception:
+            yield stream_error("UPSTREAM_ERROR", "upstream error")
+            return
+
+        for chunk in stream:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            content = delta.content if delta else None
+            if content:
+                yield content
+
+        trailer = {
+            "model": model,
+            "image": {
+                "mime": mime or req.image_mime,
+            },
+        }
+        yield "\n\n[[VISION_JSON]]\n"
+        yield json.dumps(trailer, ensure_ascii=False)
+        yield "\n[[/VISION_JSON]]\n"
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @app.post("/chat/stream/v3_rag")

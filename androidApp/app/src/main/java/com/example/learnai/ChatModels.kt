@@ -12,6 +12,8 @@ data class ChatMessage(
     val content: String,
     val id: Long? = null,
     val sources: List<ChatSource> = emptyList(),
+    val imageBase64: String? = null,
+    val imageMime: String? = null,
 )
 
 enum class Role {

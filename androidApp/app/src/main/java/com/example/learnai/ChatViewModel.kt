@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.learnai.data.ChatRepository
 import com.example.learnai.db.DbProvider
+import com.example.learnai.image.VisionApi
+import com.example.learnai.image.VisionImageTrailerParser
+import com.example.learnai.image.VisionTrailerParser
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.learnai.ui.ConversationItem
@@ -47,6 +50,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val api = ChatApi()
     private val ingestApi = IngestApi()
     private val collectionsApi = CollectionsApi()
+    private val visionApi = VisionApi()
     private val settingsStore = com.example.learnai.settings.SettingsStore(app)
 
     private val asr = com.example.learnai.voice.AsrClient(app.applicationContext)
@@ -153,11 +157,15 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                         val role = if (row.role == "user") Role.User else Role.Assistant
                         val prev = prevById[row.id]
 
+                        val parsed = VisionImageTrailerParser.parse(row.content)
+
                         ChatMessage(
                             role = role,
-                            content = row.content,
+                            content = parsed.content,
                             id = row.id,
                             sources = prev?.sources ?: emptyList(),
+                            imageBase64 = parsed.imageBase64,
+                            imageMime = parsed.imageMime,
                         )
                     }
                 }
@@ -322,6 +330,118 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         streamJob = null
         _isStreaming.value = false
         stopSpeaking()
+    }
+
+    fun appendSystemError(message: String) {
+        viewModelScope.launch {
+            val cid = selectedConversationId.value ?: repo.getOrCreateConversationId()
+            repo.addMessage(
+                conversationId = cid,
+                role = "assistant",
+                content = "[error][LOCAL] $message",
+            )
+        }
+    }
+
+    fun sendVision(
+        prompt: String,
+        imageBase64: String,
+        imageMime: String?,
+    ) {
+        streamJob?.cancel()
+        _lastError.value = null
+
+        viewModelScope.launch {
+            val cid = selectedConversationId.value ?: repo.getOrCreateConversationId()
+            repo.touchConversation(cid)
+
+            // Store the user prompt as a normal user message (embed image as a trailer for UI preview).
+            val visionTrailer = buildString {
+                append("\n\n[[VISION_IMAGE]]\n")
+                append(imageMime ?: "")
+                append("\n")
+                append(imageBase64)
+                append("\n[[/VISION_IMAGE]]")
+            }
+            repo.addMessage(cid, role = "user", content = prompt + visionTrailer)
+
+            val assistantMsgId = repo.addMessage(cid, role = "assistant", content = "")
+            _isStreaming.value = true
+
+            val baseUrl = _baseUrl.value
+            if (baseUrl.isBlank()) {
+                repo.updateMessageContent(assistantMsgId, "[error][CONFIG] baseUrl is blank")
+                _isStreaming.value = false
+                return@launch
+            }
+
+            val raw = StringBuilder()
+
+            val result = visionApi.streamV3Vision(
+                baseUrl = baseUrl,
+                prompt = prompt,
+                imageBase64 = imageBase64,
+                imageMime = imageMime,
+                onChunk = { chunk ->
+                    raw.append(chunk)
+                    val parsed = VisionTrailerParser.parse(raw.toString())
+                    viewModelScope.launch {
+                        repo.updateMessageContent(assistantMsgId, parsed.answerText)
+                    }
+                },
+                isCancelled = { streamJob?.isCancelled == true },
+            )
+
+            if (result is StreamResult.Failed) {
+                _lastError.value = result.error
+                val code = when (val e = result.error) {
+                    is ChatError.Network -> "NETWORK"
+                    is ChatError.Timeout -> "TIMEOUT"
+                    is ChatError.Http -> "HTTP_${e.code}"
+                    is ChatError.Cancelled -> "CANCELLED"
+                    is ChatError.Unknown -> "UNKNOWN"
+                }
+                repo.updateMessageContent(assistantMsgId, "[error][$code] ${result.error.userMessage}")
+            } else {
+                val parsed = VisionTrailerParser.parse(raw.toString())
+                repo.updateMessageContent(assistantMsgId, parsed.answerText)
+            }
+
+            _isStreaming.value = false
+        }.also { job ->
+            streamJob = job
+        }
+    }
+
+    fun prepareImageBase64(uri: android.net.Uri): Pair<String, String> {
+        val ctx = getApplication<Application>().applicationContext
+        val resolver = ctx.contentResolver
+
+        val mime = resolver.getType(uri) ?: "image/jpeg"
+        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw IllegalArgumentException("Cannot read image")
+
+        // Decode with a cap to avoid OOM.
+        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+
+        val maxSide = 1600
+        var sampleSize = 1
+        while (opts.outWidth / sampleSize > maxSide || opts.outHeight / sampleSize > maxSide) {
+            sampleSize *= 2
+        }
+
+        val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+            ?: throw IllegalArgumentException("Cannot decode image")
+
+        val out = java.io.ByteArrayOutputStream()
+        val format = if (mime == "image/png") android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG
+        val quality = if (format == android.graphics.Bitmap.CompressFormat.PNG) 100 else 80
+        bmp.compress(format, quality, out)
+
+        val b64 = android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        return b64 to mime
     }
 
     fun ingest(

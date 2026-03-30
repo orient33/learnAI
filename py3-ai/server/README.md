@@ -111,12 +111,42 @@ Common codes:
 - `UPSTREAM_TIMEOUT` (504): LLM provider timed out
 - `VECTOR_STORE_ERROR` (500): Chroma/embedding errors
 
-### Plain-text streaming (v3 / v3_rag)
+### Plain-text streaming (v3 / v3_rag / v3_vision)
 
 Streaming endpoints keep plain text. Errors use a fixed prefix:
 
 ```
 [error][CODE] message
+```
+
+## Vision stream (v3_vision)
+
+`POST /chat/stream/v3_vision`
+
+- Request is JSON: last user message text + an image in base64.
+- Response streams raw text chunks (`text/plain`).
+- When the stream ends, a trailer block is appended:
+
+```
+\n\n[[VISION_JSON]]\n
+{...json...}
+\n[[/VISION_JSON]]\n
+```
+
+### Example
+
+```bash
+# Create base64 (no line wraps)
+B64=$(base64 -w 0 /path/to/image.jpg)
+
+curl -N http://127.0.0.1:8000/chat/stream/v3_vision \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "messages": [{"role": "user", "content": "Describe this image."}],
+    "image_base64": "'"$B64"'",
+    "image_mime": "image/jpeg",
+    "model": "xiaomi/mimo-v2-omni"
+  }'
 ```
 
 Examples:

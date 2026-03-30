@@ -168,4 +168,20 @@ c 错误码明确
 
  ## 阶段三 语音，图像
  ### 语音
- (android)系统的ASR(语音转文字)，然后把文字传给LLM，
+ (android)系统的ASR(语音转文字)，然后把文字传给LLM， 而TTS即把文字转语音，androidApp中都依赖系统服务。
+ 当前实现中，没引入其他三方SDK，来转换。（考虑到时间以及成本）
+
+ ### 图像
+需要LLM支持，（确认当前的模型支持 mimo-v2-omni 是支持的），流式响应
+复用openai sdk 的格式。（大多数LLM都兼容此格式）
+service接口 POST /chat/stream/v3_vision， 输入 prompt+image
+协议保持现有的即可，即流式，纯文本
+
+androidApp
+1 新增图片入口，位于底部输入框上边，依次有 图片，拍照（后实现）
+2 图片压缩，按需缩放，
+图片使用 base64编码，发送给server端
+后端
+增加 /chat/stream/v3_vision,
+
+另外，语音能力，也可以类似图像，将语音编码为base64，传给支持语音的LLM，输出文字。or 反之。
