@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -25,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.learnai.settings.SettingsStore
 import com.example.learnai.theme.MyAppTheme
 import kotlinx.coroutines.launch
 
@@ -49,14 +52,24 @@ class MainActivity : ComponentActivity() {
                     route = AppRoute.Chat
                 }
 
+                val vm: ChatViewModel = viewModel()
+                val conversations by vm.conversations.collectAsState()
+                val selectedConversationId by vm.selectedConversationId.collectAsState()
+
+                val store = remember { SettingsStore(applicationContext) }
+                var drawerWidthDp by remember { mutableStateOf(320) }
+                androidx.compose.runtime.LaunchedEffect(Unit) {
+                    store.settingsFlow.collect { s ->
+                        drawerWidthDp = s.drawerWidthDp
+                    }
+                }
+
                 ModalNavigationDrawer(
                     drawerState = drawerState,
                     drawerContent = {
-                        ModalDrawerSheet {
-                            val vm: ChatViewModel = viewModel()
-                            val conversations by vm.conversations.collectAsState()
-                            val selectedConversationId by vm.selectedConversationId.collectAsState()
-
+                        ModalDrawerSheet(
+                            modifier = Modifier.width(drawerWidthDp.dp),
+                        ) {
                             AppDrawerContent(
                                 current = route,
                                 conversations = conversations,
@@ -86,9 +99,14 @@ class MainActivity : ComponentActivity() {
                         topBar = {
                             CenterAlignedTopAppBar(
                                 title = {
+                                    val currentTitle = conversations
+                                        .firstOrNull { it.id == selectedConversationId }
+                                        ?.title
+                                        ?.trim()
+
                                     Text(
                                         text = when (route) {
-                                            AppRoute.Chat -> "Chat"
+                                            AppRoute.Chat -> if (!currentTitle.isNullOrBlank()) currentTitle else "Chat"
                                             AppRoute.Ingest -> "导入"
                                             AppRoute.Settings -> "设置"
                                         },
@@ -103,7 +121,6 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                     ) { innerPadding ->
-                        val vm: ChatViewModel = viewModel()
                         when (route) {
                             AppRoute.Chat -> ChatScreen(vm = vm, modifier = Modifier.padding(innerPadding))
                             AppRoute.Ingest -> IngestScreen(vm = vm)

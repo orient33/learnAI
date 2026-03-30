@@ -41,12 +41,14 @@ fun SettingsScreen(
 
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("") }
+    var drawerWidthDp by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         store.settingsFlow.collect { s ->
             host = s.host
             port = s.port.toString()
+            drawerWidthDp = s.drawerWidthDp.toString()
         }
     }
 
@@ -82,6 +84,15 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
+                OutlinedTextField(
+                    value = drawerWidthDp,
+                    onValueChange = { drawerWidthDp = it; error = null },
+                    label = { Text("Drawer 宽度 (dp)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 if (error != null) {
                     Text(error!!, color = MaterialTheme.colorScheme.error)
                 }
@@ -90,6 +101,7 @@ fun SettingsScreen(
                     Button(
                         onClick = {
                             val p = port.toIntOrNull()
+                            val w = drawerWidthDp.toIntOrNull()
                             if (host.isBlank()) {
                                 error = "Host 不能为空"
                                 return@Button
@@ -98,10 +110,15 @@ fun SettingsScreen(
                                 error = "Port 必须是 1..65535"
                                 return@Button
                             }
+                            if (w == null || w !in 200..420) {
+                                error = "Drawer 宽度必须是 200..420"
+                                return@Button
+                            }
 
                             // save/apply
                             CoroutineScope(Dispatchers.IO).launch {
                                 store.setHostPort(host.trim(), p)
+                                store.setDrawerWidthDp(w)
                             }
                         },
                     ) {

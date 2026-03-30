@@ -16,11 +16,13 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 object SettingsKeys {
     val host = stringPreferencesKey("host")
     val port = intPreferencesKey("port")
+    val drawerWidthDp = intPreferencesKey("drawerWidthDp")
 }
 
 data class AppSettings(
     val host: String,
     val port: Int,
+    val drawerWidthDp: Int,
 ) {
     val baseUrl: String get() = "http://${host.trim()}:${port}"
 }
@@ -33,13 +35,20 @@ class SettingsStore(private val context: Context) {
     val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
         val host = prefs[SettingsKeys.host] ?: "127.0.0.1"
         val port = prefs[SettingsKeys.port] ?: 8000
-        AppSettings(host = host, port = port)
+        val drawerWidthDp = prefs[SettingsKeys.drawerWidthDp] ?: 320
+        AppSettings(host = host, port = port, drawerWidthDp = drawerWidthDp)
     }
 
     suspend fun setHostPort(host: String, port: Int) {
         context.dataStore.edit { prefs ->
             prefs[SettingsKeys.host] = host
             prefs[SettingsKeys.port] = port
+        }
+    }
+
+    suspend fun setDrawerWidthDp(widthDp: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[SettingsKeys.drawerWidthDp] = widthDp
         }
     }
 }
