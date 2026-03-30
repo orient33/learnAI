@@ -49,6 +49,9 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private val collectionsApi = CollectionsApi()
     private val settingsStore = com.example.learnai.settings.SettingsStore(app)
 
+    private val asr = com.example.learnai.voice.AsrClient(app.applicationContext)
+    private val tts = com.example.learnai.voice.TtsPlayer(app.applicationContext)
+
     private val repo = ChatRepository(DbProvider.get(app).chatDao())
 
     private val maxHistoryChars = 12_000
@@ -56,6 +59,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _baseUrl = MutableStateFlow("")
     val baseUrl: StateFlow<String> = _baseUrl
+
+    private val _autoSpeak = MutableStateFlow(true)
+    val autoSpeak: StateFlow<Boolean> = _autoSpeak
+
+    private val _voiceState = MutableStateFlow(com.example.learnai.voice.VoiceAgentUiState())
+    val voiceState: StateFlow<com.example.learnai.voice.VoiceAgentUiState> = _voiceState
 
     private val _conversations = MutableStateFlow<List<ConversationItem>>(emptyList())
     val conversations: StateFlow<List<ConversationItem>> = _conversations
@@ -87,10 +96,20 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private var lastUserText: String? = null
 
     init {
+        tts.init()
+
         viewModelScope.launch {
-            _baseUrl.value = settingsStore.current().baseUrl
+            val current = settingsStore.current()
+            _baseUrl.value = current.baseUrl
+            _autoSpeak.value = current.autoSpeak
+
             settingsStore.settingsFlow.collect { s ->
                 _baseUrl.value = s.baseUrl
+                _autoSpeak.value = s.autoSpeak
+
+                if (!s.autoSpeak) {
+                    stopSpeaking()
+                }
             }
         }
 
@@ -147,7 +166,52 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String) {
         if (text.isBlank() || _isStreaming.value) return
+        stopSpeaking()
         sendInternal(text, isRetry = false)
+    }
+
+    fun startVoiceInput() {
+        if (_isStreaming.value) return
+        stopSpeaking()
+
+        _voiceState.value = com.example.learnai.voice.VoiceAgentUiState(phase = com.example.learnai.voice.VoiceAgentPhase.Recording)
+
+        asr.startOneShot(
+            onPartial = { partial ->
+                _voiceState.value = _voiceState.value.copy(asrText = partial)
+            },
+            onFinal = { res ->
+                res
+                    .onSuccess { text ->
+                        _voiceState.value = com.example.learnai.voice.VoiceAgentUiState(phase = com.example.learnai.voice.VoiceAgentPhase.Thinking, asrText = text)
+                        sendInternal(text, isRetry = false)
+                    }
+                    .onFailure { e ->
+                        _voiceState.value = com.example.learnai.voice.VoiceAgentUiState(phase = com.example.learnai.voice.VoiceAgentPhase.Error, lastError = e.message)
+                    }
+            },
+        )
+    }
+
+    fun stopVoiceInput() {
+        asr.cancel()
+        if (_voiceState.value.phase == com.example.learnai.voice.VoiceAgentPhase.Recording || _voiceState.value.phase == com.example.learnai.voice.VoiceAgentPhase.Transcribing) {
+            _voiceState.value = com.example.learnai.voice.VoiceAgentUiState(phase = com.example.learnai.voice.VoiceAgentPhase.Idle)
+        }
+    }
+
+    fun stopSpeaking() {
+        tts.stop()
+        if (_voiceState.value.phase == com.example.learnai.voice.VoiceAgentPhase.Speaking) {
+            _voiceState.value = _voiceState.value.copy(phase = com.example.learnai.voice.VoiceAgentPhase.Idle)
+        }
+    }
+
+    fun setAutoSpeak(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsStore.setAutoSpeak(enabled)
+            if (!enabled) stopSpeaking()
+        }
     }
 
     fun retryLast() {
@@ -222,6 +286,11 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                             if (it.id == assistantMsgId) it.copy(content = parsed.answerText, sources = parsed.sources) else it
                         }
                     }
+
+                    if (_autoSpeak.value) {
+                        _voiceState.value = _voiceState.value.copy(phase = com.example.learnai.voice.VoiceAgentPhase.Speaking)
+                        tts.speak(parsed.answerText)
+                    }
                 }
 
                 StreamResult.Cancelled -> {
@@ -252,6 +321,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         streamJob?.cancel()
         streamJob = null
         _isStreaming.value = false
+        stopSpeaking()
     }
 
     fun ingest(
@@ -377,12 +447,14 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectConversation(conversationId: Long) {
         stop()
+        stopVoiceInput()
         _selectedConversationId.value = conversationId
     }
 
     fun newConversation() {
         viewModelScope.launch {
             stop()
+            stopVoiceInput()
             _messages.value = emptyList()
             val id = repo.createConversation()
             _selectedConversationId.value = id
@@ -398,7 +470,16 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteConversation(conversationId: Long) {
         viewModelScope.launch {
             stop()
+            stopVoiceInput()
             repo.deleteConversation(conversationId)
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stopVoiceInput()
+        stopSpeaking()
+        asr.destroy()
+        tts.shutdown()
     }
 }

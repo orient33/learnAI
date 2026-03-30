@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,6 +57,7 @@ class MainActivity : ComponentActivity() {
                 val vm: ChatViewModel = viewModel()
                 val conversations by vm.conversations.collectAsState()
                 val selectedConversationId by vm.selectedConversationId.collectAsState()
+                val autoSpeak by vm.autoSpeak.collectAsState()
 
                 val store = remember { SettingsStore(applicationContext) }
                 var drawerWidthDp by remember { mutableStateOf(320) }
@@ -116,6 +119,16 @@ class MainActivity : ComponentActivity() {
                                 navigationIcon = {
                                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
                                         Icon(Icons.Filled.Menu, contentDescription = null)
+                                    }
+                                },
+                                actions = {
+                                    if (route == AppRoute.Chat) {
+                                        IconButton(onClick = { vm.setAutoSpeak(!autoSpeak) }) {
+                                            Icon(
+                                                imageVector = if (autoSpeak) Icons.Filled.VolumeUp else Icons.Filled.VolumeOff,
+                                                contentDescription = null,
+                                            )
+                                        }
                                     }
                                 },
                             )

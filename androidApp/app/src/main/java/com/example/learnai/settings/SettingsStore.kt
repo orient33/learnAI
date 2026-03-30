@@ -17,12 +17,14 @@ object SettingsKeys {
     val host = stringPreferencesKey("host")
     val port = intPreferencesKey("port")
     val drawerWidthDp = intPreferencesKey("drawerWidthDp")
+    val autoSpeak = intPreferencesKey("autoSpeak") // 1=true, 0=false
 }
 
 data class AppSettings(
     val host: String,
     val port: Int,
     val drawerWidthDp: Int,
+    val autoSpeak: Boolean,
 ) {
     val baseUrl: String get() = "http://${host.trim()}:${port}"
 }
@@ -36,7 +38,8 @@ class SettingsStore(private val context: Context) {
         val host = prefs[SettingsKeys.host] ?: "127.0.0.1"
         val port = prefs[SettingsKeys.port] ?: 8000
         val drawerWidthDp = prefs[SettingsKeys.drawerWidthDp] ?: 320
-        AppSettings(host = host, port = port, drawerWidthDp = drawerWidthDp)
+        val autoSpeak = (prefs[SettingsKeys.autoSpeak] ?: 1) == 1
+        AppSettings(host = host, port = port, drawerWidthDp = drawerWidthDp, autoSpeak = autoSpeak)
     }
 
     suspend fun setHostPort(host: String, port: Int) {
@@ -49,6 +52,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setDrawerWidthDp(widthDp: Int) {
         context.dataStore.edit { prefs ->
             prefs[SettingsKeys.drawerWidthDp] = widthDp
+        }
+    }
+
+    suspend fun setAutoSpeak(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[SettingsKeys.autoSpeak] = if (enabled) 1 else 0
         }
     }
 }

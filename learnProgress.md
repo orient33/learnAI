@@ -165,3 +165,7 @@ c 错误码明确
  - 最后追加 SOURCES_JSON trailer 给 App 展示
  
  一句话：RagStore ↔ Chroma 负责“检索”，LLM 调用在 main.py 里完成（把检索结果塞进 messages 后再请求模型
+
+ ## 阶段三 语音，图像
+ ### 语音
+ (android)系统的ASR(语音转文字)，然后把文字传给LLM，
