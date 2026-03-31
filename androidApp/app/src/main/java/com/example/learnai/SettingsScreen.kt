@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +43,7 @@ fun SettingsScreen(
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("") }
     var drawerWidthDp by remember { mutableStateOf("") }
+    var enableLocalClassifier by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -49,6 +51,7 @@ fun SettingsScreen(
             host = s.host
             port = s.port.toString()
             drawerWidthDp = s.drawerWidthDp.toString()
+            enableLocalClassifier = s.enableLocalClassifier
         }
     }
 
@@ -67,6 +70,22 @@ fun SettingsScreen(
 
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("启用端侧分类 (TFLite)")
+                    Switch(
+                        checked = enableLocalClassifier,
+                        onCheckedChange = { checked ->
+                            enableLocalClassifier = checked
+                            CoroutineScope(Dispatchers.IO).launch {
+                                store.setEnableLocalClassifier(checked)
+                            }
+                        },
+                    )
+                }
+
                 OutlinedTextField(
                     value = host,
                     onValueChange = { host = it; error = null },

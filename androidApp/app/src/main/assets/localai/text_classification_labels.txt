@@ -1,0 +1,6 @@
+food_delivery
+bank
+shopping
+social
+travel
+other

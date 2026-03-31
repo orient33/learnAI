@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -121,6 +122,13 @@ fun AppDrawerContent(
             label = { Text("导入") },
             selected = current == AppRoute.Ingest,
             onClick = { onNavigate(AppRoute.Ingest) },
+        )
+
+        NavigationDrawerItem(
+            icon = { Icon(Icons.Filled.TaskAlt, contentDescription = null) },
+            label = { Text("端侧分类") },
+            selected = current == AppRoute.LocalClassifier,
+            onClick = { onNavigate(AppRoute.LocalClassifier) },
         )
 
         NavigationDrawerItem(

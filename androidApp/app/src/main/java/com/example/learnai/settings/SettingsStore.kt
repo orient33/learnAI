@@ -18,6 +18,7 @@ object SettingsKeys {
     val port = intPreferencesKey("port")
     val drawerWidthDp = intPreferencesKey("drawerWidthDp")
     val autoSpeak = intPreferencesKey("autoSpeak") // 1=true, 0=false
+    val enableLocalClassifier = intPreferencesKey("enableLocalClassifier") // 1=true, 0=false
 }
 
 data class AppSettings(
@@ -25,6 +26,7 @@ data class AppSettings(
     val port: Int,
     val drawerWidthDp: Int,
     val autoSpeak: Boolean,
+    val enableLocalClassifier: Boolean,
 ) {
     val baseUrl: String get() = "http://${host.trim()}:${port}"
 }
@@ -39,7 +41,14 @@ class SettingsStore(private val context: Context) {
         val port = prefs[SettingsKeys.port] ?: 8000
         val drawerWidthDp = prefs[SettingsKeys.drawerWidthDp] ?: 320
         val autoSpeak = (prefs[SettingsKeys.autoSpeak] ?: 1) == 1
-        AppSettings(host = host, port = port, drawerWidthDp = drawerWidthDp, autoSpeak = autoSpeak)
+        val enableLocalClassifier = (prefs[SettingsKeys.enableLocalClassifier] ?: 0) == 1
+        AppSettings(
+            host = host,
+            port = port,
+            drawerWidthDp = drawerWidthDp,
+            autoSpeak = autoSpeak,
+            enableLocalClassifier = enableLocalClassifier,
+        )
     }
 
     suspend fun setHostPort(host: String, port: Int) {
@@ -58,6 +67,12 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoSpeak(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[SettingsKeys.autoSpeak] = if (enabled) 1 else 0
+        }
+    }
+
+    suspend fun setEnableLocalClassifier(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[SettingsKeys.enableLocalClassifier] = if (enabled) 1 else 0
         }
     }
 }

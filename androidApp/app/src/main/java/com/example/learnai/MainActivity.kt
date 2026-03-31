@@ -111,6 +111,7 @@ class MainActivity : ComponentActivity() {
                                         text = when (route) {
                                             AppRoute.Chat -> if (!currentTitle.isNullOrBlank()) currentTitle else "Chat"
                                             AppRoute.Ingest -> "导入"
+                                            AppRoute.LocalClassifier -> "端侧分类"
                                             AppRoute.Settings -> "设置"
                                         },
                                         color = MaterialTheme.colorScheme.onSurface,
@@ -137,6 +138,7 @@ class MainActivity : ComponentActivity() {
                         when (route) {
                             AppRoute.Chat -> ChatScreen(vm = vm, modifier = Modifier.padding(innerPadding))
                             AppRoute.Ingest -> IngestScreen(vm = vm)
+                            AppRoute.LocalClassifier -> LocalClassifierScreen()
                             AppRoute.Settings -> SettingsScreen(vm = vm)
                         }
                     }
