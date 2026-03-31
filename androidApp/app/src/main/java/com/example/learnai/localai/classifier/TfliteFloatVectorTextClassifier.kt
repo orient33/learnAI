@@ -7,48 +7,18 @@ import org.tensorflow.lite.Interpreter
 import java.io.Closeable
 
 /**
- * Demo classifier for public TFLite models that take a fixed-size float vector input.
+ * Text classifier for a TFLite model that takes int32 token ids input.
  *
- * Input:  [1, inputDim] float32
- * Output: [1, numLabels] float32 (probabilities or logits)
+ * Input:  [1, seqLen] int32 (token_ids)
+ * Output: [1, numLabels] float32 (probabilities)
  */
 class TfliteFloatVectorTextClassifier(
     context: Context,
     modelAssetPath: String = AssetTextClassifierModel.DEFAULT_MODEL_ASSET,
     labelsAssetPath: String = AssetTextClassifierModel.DEFAULT_LABELS_ASSET,
-    private val inputDim: Int = 256,
+    vocabAssetPath: String = AssetTextClassifierModel.DEFAULT_VOCAB_ASSET,
+    private val seqLen: Int = 48,
 ) : TextClassifier, Closeable {
-
-    private val appContext = context.applicationContext
-    private val labels: List<String> = AssetTextClassifierModel.readLabels(appContext, labelsAssetPath)
-
-    private val interpreter: Interpreter by lazy {
-        val modelFile = AssetTextClassifierModel.ensureModelOnDisk(appContext, modelAssetPath)
-        Interpreter(modelFile)
-    }
-
-    override suspend fun classify(text: String, config: ClassifierConfig): List<ClassScore> {
-        return withContext(Dispatchers.Default) {
-            val inputVec = SimpleHashingVectorizer.vectorize(
-                text = text,
-                dim = inputDim,
-                maxLen = config.maxLen,
-                lowerCase = config.lowerCase,
-            )
-
-            val input = arrayOf(inputVec)
-            val output = Array(1) { FloatArray(labels.size) }
-            interpreter.run(input, output)
-
-            val probs = output[0]
-            buildTopK(labels = labels, probs = probs, topK = config.topK, threshold = config.threshold)
-        }
-    }
-
-    override fun close() {
-        // 'by lazy' has no isInitialized; closing an unused Interpreter is not needed.
-        runCatching { interpreter.close() }
-    }
 
     companion object {
         fun buildTopK(
@@ -66,5 +36,34 @@ class TfliteFloatVectorTextClassifier(
                 .sortedByDescending { it.score }
                 .take(maxOf(1, topK))
         }
+    }
+
+    private val appContext = context.applicationContext
+    private val labels: List<String> = AssetTextClassifierModel.readLabels(appContext, labelsAssetPath)
+    private val vocabIndex: Map<String, Int> = VocabTokenizer.buildIndex(
+        AssetTextClassifierModel.readVocab(appContext, vocabAssetPath),
+    )
+
+    private val interpreter: Interpreter by lazy {
+        val modelFile = AssetTextClassifierModel.ensureModelOnDisk(appContext, modelAssetPath)
+        Interpreter(modelFile)
+    }
+
+    override suspend fun classify(text: String, config: ClassifierConfig): List<ClassScore> {
+        return withContext(Dispatchers.Default) {
+            val ids = VocabTokenizer.encode(text, vocabIndex = vocabIndex, seqLen = seqLen)
+
+            // Interpreter input: [1, seqLen] int32
+            val input = arrayOf(ids)
+            val output = Array(1) { FloatArray(labels.size) }
+            interpreter.run(input, output)
+
+            val probs = output[0]
+            buildTopK(labels = labels, probs = probs, topK = config.topK, threshold = config.threshold)
+        }
+    }
+
+    override fun close() {
+        runCatching { interpreter.close() }
     }
 }

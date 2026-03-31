@@ -88,6 +88,7 @@ fun LocalClassifierScreen() {
                         result = r
                     } catch (t: Throwable) {
                         error = t.message ?: t.toString()
+                        android.util.Log.i("df", "error.$error")
                     } finally {
                         withContext(Dispatchers.Default) {
                             classifier.close()

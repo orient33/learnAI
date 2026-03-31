@@ -1,6 +1,5 @@
-food_delivery
-bank
-shopping
+courier
+food
 social
-travel
-other
+news
+ads
