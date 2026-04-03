@@ -1,5 +1,8 @@
 package com.example.learnai
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +45,7 @@ fun SettingsScreen(
     var host by remember { mutableStateOf("") }
     var port by remember { mutableStateOf("") }
     var drawerWidthDp by remember { mutableStateOf("") }
+    var localGgufUri by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -49,12 +53,35 @@ fun SettingsScreen(
             host = s.host
             port = s.port.toString()
             drawerWidthDp = s.drawerWidthDp.toString()
+            localGgufUri = s.localGgufModelUri
         }
     }
 
     val pkg = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
     val versionName = pkg.versionName ?: ""
     val versionCode = pkg.longVersionCode
+
+    val pickGguf = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri: Uri? ->
+            if (uri == null) return@rememberLauncherForActivityResult
+
+            try {
+                // Persist permission so we can open the GGUF later without re-picking.
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: Exception) {
+                // Best-effort. Some providers may not support persistable permission.
+            }
+
+            localGgufUri = uri.toString()
+            CoroutineScope(Dispatchers.IO).launch {
+                store.setLocalGgufModelUri(uri.toString())
+            }
+        },
+    )
 
     Column(
         modifier = Modifier
@@ -74,6 +101,22 @@ fun SettingsScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            // Pick llama.cpp GGUF from Downloads/temp/ (suggested) via SAF.
+                            pickGguf.launch(arrayOf("*/*"))
+                        },
+                    ) {
+                        Text(if (localGgufUri.isNullOrBlank()) "选择 GGUF 模型" else "重新选择 GGUF")
+                    }
+                    Text(
+                        text = localGgufUri ?: "未选择（建议选择 Downloads/temp/llama-3.2-1b-instruct-q4_k_m.gguf）",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
 
                 OutlinedTextField(
                     value = port,

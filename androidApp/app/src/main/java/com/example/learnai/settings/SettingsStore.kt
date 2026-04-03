@@ -18,6 +18,9 @@ object SettingsKeys {
     val port = intPreferencesKey("port")
     val drawerWidthDp = intPreferencesKey("drawerWidthDp")
     val autoSpeak = intPreferencesKey("autoSpeak") // 1=true, 0=false
+
+    // SAF Uri to the GGUF model (e.g. in Downloads/temp/llama-3.2-1b-instruct-q4_k_m.gguf)
+    val localGgufModelUri = stringPreferencesKey("localGgufModelUri")
 }
 
 data class AppSettings(
@@ -25,6 +28,7 @@ data class AppSettings(
     val port: Int,
     val drawerWidthDp: Int,
     val autoSpeak: Boolean,
+    val localGgufModelUri: String?,
 ) {
     val baseUrl: String get() = "http://${host.trim()}:${port}"
 }
@@ -39,7 +43,14 @@ class SettingsStore(private val context: Context) {
         val port = prefs[SettingsKeys.port] ?: 8000
         val drawerWidthDp = prefs[SettingsKeys.drawerWidthDp] ?: 320
         val autoSpeak = (prefs[SettingsKeys.autoSpeak] ?: 1) == 1
-        AppSettings(host = host, port = port, drawerWidthDp = drawerWidthDp, autoSpeak = autoSpeak)
+        val localGgufModelUri = prefs[SettingsKeys.localGgufModelUri]
+        AppSettings(
+            host = host,
+            port = port,
+            drawerWidthDp = drawerWidthDp,
+            autoSpeak = autoSpeak,
+            localGgufModelUri = localGgufModelUri,
+        )
     }
 
     suspend fun setHostPort(host: String, port: Int) {
@@ -58,6 +69,16 @@ class SettingsStore(private val context: Context) {
     suspend fun setAutoSpeak(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[SettingsKeys.autoSpeak] = if (enabled) 1 else 0
+        }
+    }
+
+    suspend fun setLocalGgufModelUri(uri: String?) {
+        context.dataStore.edit { prefs ->
+            if (uri.isNullOrBlank()) {
+                prefs.remove(SettingsKeys.localGgufModelUri)
+            } else {
+                prefs[SettingsKeys.localGgufModelUri] = uri
+            }
         }
     }
 }
