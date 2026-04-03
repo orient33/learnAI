@@ -9,12 +9,31 @@ android {
     namespace = "com.example.learnai"
     compileSdk = 35
 
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.example.learnai"
         minSdk = 30
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
+
+        externalNativeBuild {
+            cmake {
+                // Keep the native build lean.
+                arguments += listOf(
+                    "-DANDROID_STL=c++_shared",
+                )
+            }
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

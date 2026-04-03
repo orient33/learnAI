@@ -11,5 +11,6 @@ build/
 */build/
 .kotlin/
 local.properties
-
+*/.cxx/
+third_party/
 

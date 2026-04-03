@@ -131,6 +131,13 @@ fun AppDrawerContent(
         )
 
         NavigationDrawerItem(
+            icon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+            label = { Text("端侧总结") },
+            selected = current == AppRoute.Summarize,
+            onClick = { onNavigate(AppRoute.Summarize) },
+        )
+
+        NavigationDrawerItem(
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
             label = { Text("设置") },
             selected = current == AppRoute.Settings,

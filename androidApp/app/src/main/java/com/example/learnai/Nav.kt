@@ -4,5 +4,6 @@ enum class AppRoute {
     Chat,
     Ingest,
     NotificationClassifier,
+    Summarize,
     Settings,
 }

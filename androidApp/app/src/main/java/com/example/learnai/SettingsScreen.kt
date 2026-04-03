@@ -112,7 +112,7 @@ fun SettingsScreen(
                         Text(if (localGgufUri.isNullOrBlank()) "选择 GGUF 模型" else "重新选择 GGUF")
                     }
                     Text(
-                        text = localGgufUri ?: "未选择（建议选择 Downloads/temp/llama-3.2-1b-instruct-q4_k_m.gguf）",
+                        text = localGgufUri ?: "未选择（建议选择 Downloads/llama-3.2-1b-instruct-q4_k_m.gguf）. 可从 huggingface.co 下载",
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )

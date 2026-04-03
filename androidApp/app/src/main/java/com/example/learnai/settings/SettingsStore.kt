@@ -21,6 +21,9 @@ object SettingsKeys {
 
     // SAF Uri to the GGUF model (e.g. in Downloads/temp/llama-3.2-1b-instruct-q4_k_m.gguf)
     val localGgufModelUri = stringPreferencesKey("localGgufModelUri")
+
+    // Copied absolute path under app-private storage, used by native code.
+    val localGgufCopiedPath = stringPreferencesKey("localGgufCopiedPath")
 }
 
 data class AppSettings(
@@ -29,6 +32,7 @@ data class AppSettings(
     val drawerWidthDp: Int,
     val autoSpeak: Boolean,
     val localGgufModelUri: String?,
+    val localGgufCopiedPath: String?,
 ) {
     val baseUrl: String get() = "http://${host.trim()}:${port}"
 }
@@ -44,12 +48,14 @@ class SettingsStore(private val context: Context) {
         val drawerWidthDp = prefs[SettingsKeys.drawerWidthDp] ?: 320
         val autoSpeak = (prefs[SettingsKeys.autoSpeak] ?: 1) == 1
         val localGgufModelUri = prefs[SettingsKeys.localGgufModelUri]
+        val localGgufCopiedPath = prefs[SettingsKeys.localGgufCopiedPath]
         AppSettings(
             host = host,
             port = port,
             drawerWidthDp = drawerWidthDp,
             autoSpeak = autoSpeak,
             localGgufModelUri = localGgufModelUri,
+            localGgufCopiedPath = localGgufCopiedPath,
         )
     }
 
@@ -78,6 +84,16 @@ class SettingsStore(private val context: Context) {
                 prefs.remove(SettingsKeys.localGgufModelUri)
             } else {
                 prefs[SettingsKeys.localGgufModelUri] = uri
+            }
+        }
+    }
+
+    suspend fun setLocalGgufCopiedPath(path: String?) {
+        context.dataStore.edit { prefs ->
+            if (path.isNullOrBlank()) {
+                prefs.remove(SettingsKeys.localGgufCopiedPath)
+            } else {
+                prefs[SettingsKeys.localGgufCopiedPath] = path
             }
         }
     }
