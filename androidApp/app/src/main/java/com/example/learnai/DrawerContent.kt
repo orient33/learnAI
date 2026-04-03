@@ -124,6 +124,13 @@ fun AppDrawerContent(
         )
 
         NavigationDrawerItem(
+            icon = { Icon(Icons.Filled.FileUpload, contentDescription = null) },
+            label = { Text("通知分类") },
+            selected = current == AppRoute.NotificationClassifier,
+            onClick = { onNavigate(AppRoute.NotificationClassifier) },
+        )
+
+        NavigationDrawerItem(
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
             label = { Text("设置") },
             selected = current == AppRoute.Settings,
