@@ -225,4 +225,12 @@ androidApp
    - 类别边界本身模糊：例如“天气提醒”“快递”是其他还是系统？不同人会标不同类
    - 哈希碰撞：2048 维很小，不同 n-gram 可能撞到同一桶，噪声会增加（可把 buckets 调大缓解）
   如果你之后愿意继续提升，但仍不加复杂依赖，最直接有效的是：把 numBuckets 提到 8192/16384 + 用真实通知补样本
-  
+
+### llama.cpp + 
+third_party/llama.cpp 需要手动下载仓库
+git clone git@github.com:ggml-org/llama.cpp.git
+使用llama.cpp 加 下载好的模型文件，实现端侧文本总结
+下载地址
+https://huggingface.co/hugging-quants/Llama-3.2-1B-Instruct-Q4_K_M-GGUF/
+808MB
+so库16KB对齐待实现--可能依赖库
